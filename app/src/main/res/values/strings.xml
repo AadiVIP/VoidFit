@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">VoidFit</string>
+    <string name="health_connect_rationale_title">Health Connect</string>
+    <string name="health_connect_rationale_body">VoidFit can sync your meals, water, weight and workouts with Health Connect. Everything stays on your device — nothing is sent to a server.</string>
+    <string name="onboarding_title">Welcome to VoidFit</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_diary">Diary</string>
+    <string name="nav_plans">Plans</string>
+    <string name="nav_progress">Progress</string>
+    <string name="nav_more">More</string>
+</resources>

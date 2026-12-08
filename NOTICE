@@ -1,0 +1,62 @@
+VoidFit
+Copyright (C) 2026 Aadi Shekhar
+
+This product is licensed under the GNU Affero General Public License,
+version 3 or (at your option) any later version (AGPL-3.0-or-later).
+The full license text is in the LICENSE file in this repository.
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+--------------------------------------------------------------------------------
+
+THIRD-PARTY COMPONENTS
+
+VoidFit is built on the following open-source projects, each governed by its own
+license. Their notices are provided by their respective copyright holders:
+
+  * Kotlin, kotlinx.coroutines, kotlinx.serialization, kotlinx-datetime
+      Apache License 2.0 — JetBrains s.r.o.
+  * AndroidX, Jetpack Compose, Material 3, Room, Paging, WorkManager,
+    DataStore, CameraX, Health Connect client
+      Apache License 2.0 — The Android Open Source Project
+  * Hilt / Dagger
+      Apache License 2.0 — Google LLC
+  * Ktor
+      Apache License 2.0 — JetBrains s.r.o.
+  * ZXing core
+      Apache License 2.0 — ZXing authors
+  * ML Kit Text Recognition (on-device OCR)
+      Proprietary binary SDK, Google ML Kit Terms of Service — Google LLC
+  * Open Food Facts data and API
+      Open Database License (ODbL) 1.0 — Open Food Facts contributors
+  * USDA FoodData Central
+      Public domain (U.S. Government work)
+  * IFCT (Indian Food Composition Tables)
+      © National Institute of Nutrition, Hyderabad — used under its published
+      terms; verify redistribution rights before bundling derived data.
+
+Open Food Facts-derived content is subject to the ODbL. If you redistribute a
+database built from Open Food Facts, you must attribute the source and keep any
+derivative database under the same ODbL terms. The AGPL-3.0-or-later applies to
+VoidFit's own source code, not to third-party data.
+
+--------------------------------------------------------------------------------
+
+TRADEMARK AND BRANDING NOTICE
+
+The "VoidFit" name, logo, application icon, and visual branding are reserved by
+the copyright holder. The AGPL-3.0-or-later license grants rights to the source
+code, not to the project's identity.
+
+If you fork or redistribute this project — including any modified build, any
+binary, or any network service built on modified sources — you must:
+
+  * use a distinct application name that is not "VoidFit" and does not imply
+    affiliation with or endorsement by the original project;
+  * use a distinct application ID / package name (not com.voidstack.fitness);
+  * use a distinct launcher icon and visual identity; and
+  * retain this NOTICE and the LICENSE file, and clearly disclose that your
+    version is a modified fork.
+
+You may not publish a fork under the VoidFit name or icon on any app store or
+distribution channel in a way that impersonates an official release.

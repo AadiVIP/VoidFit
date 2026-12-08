@@ -1,0 +1,146 @@
+# VoidFit
+
+**An open-source, ad-free, Material 3 Android nutrition & fitness tracker built for full MyFitnessPal parity — with a deterministic offline math engine, bidirectional Health Connect sync, and strictly optional BYOK AI.**
+
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Android%208.0%2B%20(API%2026)-3ddc84)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7f52ff)
+![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285f4)
+
+---
+
+## Overview
+
+VoidFit is a complete calorie, macro, and fitness tracker that runs entirely on your device. No accounts, no ads, no telemetry, no subscription tiers — every MyFitnessPal Free, Premium, and Premium+ capability is implemented as first-class open-source code.
+
+Food search, barcode scanning, label OCR, meal planning, grocery aggregation, fasting timers, TDEE adaptation, and analytics all run through unit-tested offline algorithms. There are no external servers and no API keys required to use the app.
+
+---
+
+## Architecture principles
+
+**1. Offline-first.** Your diary, goals, recipes, and photos live in a local Room database. Network access is only used for optional packaged-food lookups (Open Food Facts) and the optional AI layer. Every feature degrades cleanly to offline behaviour.
+
+**2. Deterministic math-first.** All nutrition and energy calculations live in `:core:domain` — a **pure JVM Kotlin module with zero Android dependencies**. That means the entire engine is validated by fast JVM unit tests, with no emulator and no device. This covers:
+
+| Engine | Responsibility |
+|---|---|
+| `EnergyCalculator` | Mifflin-St Jeor, Katch-McArdle, Schofield (minors), Harris-Benedict revised, TDEE, BMI, Deurenberg body fat |
+| `GoalCalculator` | Calorie targets, weekly rate presets, target-weight/date solving, safety floors, pace warnings |
+| `MacroCalculator` | % ↔ gram targets, protein-first splits, per-day cycling, per-meal targets, net carbs |
+| `AdaptiveTdee` | EWMA trend weight, least-squares trend slope, observed-TDEE check-in with compliance gating |
+| `DiaryCalculator` | Exercise-credit modes, per-day targets, meal rollups, adherence, streaks |
+| `MealPlanSolver` | Deterministic coordinate-descent meal planner with diet/allergen filters and capacity-aware repeat limits |
+| `RecipeCalculator` | Raw-weight to cooked-yield portioning, per-serving and per-100 g nutrition |
+| `GroceryListBuilder` | Unit-normalised ingredient aggregation grouped by aisle |
+| `FoodSearchRanker` | BM25 ranking plus Levenshtein typo fallback |
+| `VoiceFoodParser` | Regex/token natural-language logging ("200g boiled rice and 2 eggs") |
+| `NutritionLabelParser` | On-device OCR text → structured nutrients, with kJ conversion and drift detection |
+| `FastingCalculator` | Protocol timers, metabolic stages, streaks, diary integration |
+| `ExerciseCalculator` | MET cardio, strength volume estimates, 1RM, step conversion |
+| `UnitConverter` | Mass/volume/count with explicit density and per-count resolution |
+| `FoodAnalysis` | Deterministic nutrient rankings, weekly digest, rule-based coach |
+| `DataExporter` | Versioned JSON backup plus spreadsheet-ready CSV |
+
+**3. Strictly optional BYOK AI.** AI is **disabled by default**. When enabled, it sits behind a pluggable `AiProvider` interface pointing at any OpenAI-compatible endpoint (OpenRouter, Gemini, NVIDIA NIM, OpenAI, local Ollama). AI output **never writes to the database directly** — it returns strict JSON, is matched against the local food database, and is presented in an editable confirmation sheet before anything is saved. Turning AI off never removes a feature; every AI path has a deterministic fallback.
+
+---
+
+## Tech stack
+
+- **Language:** Kotlin 2.0, Coroutines, Flow, Kotlinx Serialization, Kotlinx Datetime
+- **UI:** Jetpack Compose + **Material 3** (Material You dynamic colour, dark/light/AMOLED themes, predictive back)
+- **Architecture:** Clean Architecture, MVI/MVVM, pure-Kotlin domain module
+- **Storage:** Room (SQLite with **FTS5** full-text search), DataStore, Keystore-encrypted secrets
+- **DI:** Hilt (KSP, no KAPT)
+- **Networking:** Ktor Client
+- **Camera & scanning:** CameraX + ZXing for offline barcodes, ML Kit on-device OCR for labels
+- **Health & background:** Health Connect client, WorkManager
+- **Build:** Gradle Kotlin DSL, centralized version catalog, KSP
+- **Minimum:** Android 8.0 (API 26) · **Target:** API 35
+
+---
+
+## Roadmap
+
+- [x] **Phase 1 — Project scaffold & pure domain math engine**
+  - Gradle Kotlin DSL project, version catalog, Material 3 theme, Hilt/Compose app shell
+  - Complete `:core:domain` engine: BMR/TDEE, goal + safety floors, macros (%, grams, per-day cycling, per-meal, net carbs), EWMA adaptive TDEE, meal-plan solver, recipe/grocery math, BM25 + fuzzy food ranking, voice parser, nutrition-label parser, fasting, exercise METs, unit conversion, analytics, CSV/JSON export
+  - **307 passing `:core:domain` unit tests**
+- [ ] **Phase 2 — Database (Room + FTS5), seed data & food pipeline**
+  - Full Room schema, FTS5 index, 250+ verified starter foods, `scripts/build_food_db.py` (USDA FoodData Central + IFCT), Open Food Facts v3 client with automatic local caching
+- [ ] **Phase 3 — Core diary, dashboard, onboarding & scanning**
+  - Onboarding, dashboard ring, food diary (timestamps, copy, multi-day, quick-add), food search, custom food/recipe builder, CameraX barcode scanner, OCR label capture
+- [ ] **Phase 4 — Exercise, body progress, fasting, analytics & export**
+  - Cardio/strength logger, weight + EWMA chart, measurements, progress photos, fasting timer, food analysis, weekly digest, adaptive TDEE check-in, CSV/JSON import-export
+- [ ] **Phase 5 — Premium+ meal planner & grocery list**
+  - Planner UI with diet/allergen filters, batch meal prep, one-tap log-to-diary, checkable aggregated grocery list
+- [ ] **Phase 6 — Health Connect bidirectional sync**
+  - Deterministic `clientRecordId` writes, deduplicated reads, delta change-token sync via WorkManager, sync diagnostics
+- [ ] **Phase 7 — Optional BYOK AI layer & final polish**
+  - Encrypted provider settings, OpenAI-compatible client, meal photo scan, AI voice parser, vision OCR fallback, AI coach chat, full lint + release build
+
+---
+
+## Build & test
+
+Requires JDK 17+ and the Android SDK (API 35).
+
+```bash
+# Fast: pure JVM domain engine only — no emulator, no Android SDK needed for the tests
+./gradlew :core:domain:test
+
+# Full verification gate: unit tests for every module + debug APK
+./gradlew testDebugUnitTest assembleDebug
+```
+
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+
+### Running on a device
+
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+---
+
+## License & Branding
+
+### Source code — GNU AGPL v3.0 or later
+
+VoidFit is free software licensed under the **GNU Affero General Public License v3.0 or later** (`AGPL-3.0-or-later`).
+
+**Copyright (C) 2026 Aadi Shekhar**
+
+You may use, study, modify, and redistribute this software. In return, the AGPL requires that:
+
+- Anyone who **distributes a modified APK** (or any binary) must also make the **complete corresponding source code** of their modified version available under the same `AGPL-3.0-or-later` license.
+- Anyone who **runs a modified version as a network service** — for example, hosting a sync server built on this code — must offer that service's users access to the **complete modified source code**, per Section 13 of the AGPL.
+
+See the full text in [`LICENSE`](LICENSE). Third-party component licenses and data terms are listed in [`NOTICE`](NOTICE).
+
+### Trademark / branding notice
+
+The **VoidFit** name, application icon, and branding are **reserved** by the copyright holder. The license grants rights to the source code, not to the project's identity.
+
+Forks and redistributions **must**:
+
+- use a **distinct app name** that is not "VoidFit" and does not imply affiliation with this project;
+- use a **distinct package ID**, not `com.voidstack.fitness`;
+- use a **distinct launcher icon** and visual identity.
+
+You may not publish a fork under the VoidFit name or icon on any store in a way that impersonates an official release. See [`NOTICE`](NOTICE) for the full policy.
+
+---
+
+## Data sources
+
+- **USDA FoodData Central** — public domain nutrition data
+- **IFCT (Indian Food Composition Tables)** — National Institute of Nutrition, Hyderabad
+- **Open Food Facts** — Open Database License (ODbL) 1.0
+
+Open Food Facts-derived data remains under the ODbL. The AGPL applies to VoidFit's own code.
+
+---
+
+*Built to be owned by the person using it.*

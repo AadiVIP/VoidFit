@@ -1,0 +1,70 @@
+# --- Gradle ---
+.gradle/
+build/
+*/build/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+gradle-app.setting
+.gradletasknamecache
+
+# --- Local config (contains absolute SDK path — never commit) ---
+local.properties
+sdk.dir
+
+# --- Android Studio / IntelliJ ---
+.idea/
+*.iml
+*.ipr
+*.iws
+.navigation/
+captures/
+.cxx/
+
+# --- Build outputs / artifacts ---
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+dist/
+output.json
+release/
+*.hprof
+
+# --- Signing material (never commit keys) ---
+*.keystore
+*.jks
+*.p12
+*.pfx
+keystore.properties
+signing.properties
+
+# --- Secrets ---
+secrets.properties
+.env
+.env.*
+local.secrets
+*.secret
+!gradle/wrapper/gradle-wrapper.jar
+
+# --- Generated / cached ---
+.kotlin/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# --- Test / tooling output ---
+test-results/
+reports/
+out/
+
+# --- Database artifacts that could contain user data ---
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+!app/src/main/assets/databases/food_core.db

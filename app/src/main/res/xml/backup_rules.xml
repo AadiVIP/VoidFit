@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- User data lives in Room + DataStore. API keys are Keystore-encrypted. -->
+    <include domain="database" path="." />
+    <include domain="sharedpref" path="." />
+    <exclude domain="sharedpref" path="voidfit_secure.xml" />
+</full-backup-content>
