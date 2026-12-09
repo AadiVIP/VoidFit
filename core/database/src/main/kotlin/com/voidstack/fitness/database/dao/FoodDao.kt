@@ -101,6 +101,10 @@ interface FoodDao {
     )
     fun observeUserFoods(limit: Int = 200): Flow<List<FoodEntity>>
 
+    /** Every custom food, unbounded, for a full backup export. */
+    @Query("SELECT * FROM foods WHERE is_user_created = 1 ORDER BY updated_at DESC")
+    suspend fun allUserFoods(): List<FoodEntity>
+
     /** Nudge a food's popularity after it is logged, bounded to 0..100. */
     @Query("UPDATE foods SET popularity = MIN(100, popularity + 1) WHERE id = :id")
     suspend fun incrementPopularity(id: String)

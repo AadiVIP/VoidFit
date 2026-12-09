@@ -98,6 +98,13 @@ data class BackupGoals(
     val netCarbsMode: Boolean = false,
     val exerciseCreditMode: String = "HALF",
     val dayOfWeekCalories: Map<String, Double> = emptyMap(),
+    // Optional fields keep a restore faithful without breaking older files.
+    val targetWeightKg: Double? = null,
+    val targetDateEpochDay: Long? = null,
+    val customCalorieTarget: Int? = null,
+    val proteinGrams: Double? = null,
+    val carbsGrams: Double? = null,
+    val fatGrams: Double? = null,
 )
 
 @Serializable
@@ -190,6 +197,11 @@ data class BackupRecipe(
     val cookedYieldGrams: Double? = null,
     val ingredients: List<BackupRecipeIngredient> = emptyList(),
     val notes: String = "",
+    val perServing: Nutrients = Nutrients.EMPTY,
+    val rawTotalGrams: Double = 0.0,
+    val servingGrams: Double = 0.0,
+    val prepMinutes: Int = 0,
+    val mealSlots: String = "LUNCH,DINNER",
 )
 
 @Serializable
@@ -216,6 +228,10 @@ data class BackupMealPlan(
     val startEpochDay: Long,
     val endEpochDay: Long,
     val entries: List<BackupPlanEntry> = emptyList(),
+    /** Raw PlanDay JSON, preserved verbatim so a restored plan keeps its meals. */
+    val planJson: String = "",
+    val diet: String = "OMNIVORE",
+    val notes: String = "",
 )
 
 @Serializable

@@ -30,6 +30,9 @@ interface TrackingDao {
     @Query("SELECT * FROM water_logs WHERE epoch_day = :epochDay ORDER BY timestamp ASC")
     suspend fun waterLogsFor(epochDay: Long): List<WaterLogEntity>
 
+    @Query("SELECT * FROM water_logs ORDER BY epoch_day ASC, timestamp ASC")
+    suspend fun allWaterLogs(): List<WaterLogEntity>
+
     @Query("DELETE FROM water_logs WHERE id = :id")
     suspend fun deleteWater(id: String)
 
@@ -56,10 +59,27 @@ interface TrackingDao {
     )
     fun observeExerciseFor(epochDay: Long): Flow<List<ExerciseLogEntity>>
 
-    @Query("SELECT COALESCE(SUM(calories_kcal), 0.0) FROM exercise_logs WHERE epoch_day = :epochDay")
+    /**
+     * Burned calories exclude the synthetic STEPS row.
+     *
+     * Steps are stored in the same table so Phase 6 Health Connect reads have a
+     * single exercise history, but their estimated kcal must not be credited a
+     * second time on top of a logged walk or run.
+     */
+    @Query(
+        """
+        SELECT COALESCE(SUM(calories_kcal), 0.0) FROM exercise_logs
+        WHERE epoch_day = :epochDay AND type != 'STEPS'
+        """,
+    )
     suspend fun exerciseCaloriesFor(epochDay: Long): Double
 
-    @Query("SELECT COALESCE(SUM(calories_kcal), 0.0) FROM exercise_logs WHERE epoch_day = :epochDay")
+    @Query(
+        """
+        SELECT COALESCE(SUM(calories_kcal), 0.0) FROM exercise_logs
+        WHERE epoch_day = :epochDay AND type != 'STEPS'
+        """,
+    )
     fun observeExerciseCaloriesFor(epochDay: Long): Flow<Double>
 
     @Query(
@@ -71,8 +91,23 @@ interface TrackingDao {
     )
     suspend fun exerciseBetween(fromDay: Long, toDay: Long): List<ExerciseLogEntity>
 
+    @Query("SELECT * FROM exercise_logs ORDER BY epoch_day ASC, timestamp ASC")
+    suspend fun allExerciseLogs(): List<ExerciseLogEntity>
+
     @Query("DELETE FROM exercise_logs WHERE id = :id")
     suspend fun deleteExercise(id: String)
+
+    // ---------------------------------------------------------------- steps
+
+    /** The day's single synthetic step row, if the user (or Health Connect) wrote one. */
+    @Query("SELECT * FROM exercise_logs WHERE epoch_day = :epochDay AND type = 'STEPS' LIMIT 1")
+    suspend fun stepsFor(epochDay: Long): ExerciseLogEntity?
+
+    @Query("SELECT * FROM exercise_logs WHERE epoch_day = :epochDay AND type = 'STEPS' LIMIT 1")
+    fun observeStepsFor(epochDay: Long): Flow<ExerciseLogEntity?>
+
+    @Query("DELETE FROM exercise_logs WHERE epoch_day = :epochDay AND type = 'STEPS'")
+    suspend fun deleteStepsFor(epochDay: Long)
 
     // --------------------------------------------------------------- weight
 
@@ -139,6 +174,9 @@ interface TrackingDao {
 
     @Query("SELECT * FROM body_measurements ORDER BY epoch_day ASC, created_at ASC")
     fun observeAllMeasurements(): Flow<List<BodyMeasurementEntity>>
+
+    @Query("SELECT * FROM body_measurements ORDER BY epoch_day ASC, created_at ASC")
+    suspend fun allMeasurements(): List<BodyMeasurementEntity>
 
     @Query("SELECT * FROM body_measurements ORDER BY epoch_day DESC, created_at DESC LIMIT 1")
     suspend fun latestMeasurement(): BodyMeasurementEntity?

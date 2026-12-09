@@ -22,6 +22,9 @@ interface FastingDao {
     @Query("SELECT * FROM fasting_sessions ORDER BY start_time DESC LIMIT :limit")
     suspend fun recentSessions(limit: Int = 100): List<FastingSessionEntity>
 
+    @Query("SELECT * FROM fasting_sessions ORDER BY start_time DESC")
+    suspend fun allSessions(): List<FastingSessionEntity>
+
     @Query("SELECT * FROM fasting_sessions ORDER BY start_time DESC LIMIT :limit")
     fun observeRecentSessions(limit: Int = 100): Flow<List<FastingSessionEntity>>
 

@@ -37,6 +37,12 @@ import com.voidstack.fitness.diary.DiaryScreen
 import com.voidstack.fitness.food.FoodDetailScreen
 import com.voidstack.fitness.more.MoreScreen
 import com.voidstack.fitness.plans.PlansScreen
+import com.voidstack.fitness.backup.BackupScreen
+import com.voidstack.fitness.exercise.ExerciseScreen
+import com.voidstack.fitness.fasting.FastPromptViewModel
+import com.voidstack.fitness.fasting.FastingScreen
+import com.voidstack.fitness.measure.MeasurementsScreen
+import com.voidstack.fitness.photos.PhotosScreen
 import com.voidstack.fitness.progress.ProgressScreen
 import com.voidstack.fitness.quickadd.QuickAddScreen
 import com.voidstack.fitness.scanner.BarcodeScannerScreen
@@ -60,6 +66,8 @@ fun VoidFitApp(
     shellViewModel: ShellViewModel = hiltViewModel(),
 ) {
     val shell by shellViewModel.state.collectAsStateWithLifecycle()
+    val fastingPromptViewModel: FastPromptViewModel = hiltViewModel()
+    val fastPrompt by fastingPromptViewModel.prompt.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val snackbarHost = remember { SnackbarHostState() }
 
@@ -152,6 +160,32 @@ fun VoidFitApp(
             },
             onAddWater = { shellViewModel.closeSheet(); shellViewModel.addWater(250) },
             onLogWeight = { shellViewModel.closeSheet(); navigate(Routes.WEIGHT) },
+            onLogExercise = { shellViewModel.closeSheet(); navigate(Routes.exercise(date)) },
+            onStartFasting = { shellViewModel.closeSheet(); navigate(Routes.FASTING) },
+        )
+    }
+
+    fastPrompt?.let { prompt ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = fastingPromptViewModel::keepFasting,
+            title = { Text("You're fasting") },
+            text = {
+                Text(
+                    "${prompt.protocolName} fast · ${prompt.elapsedMinutes / 60}h " +
+                        "${prompt.elapsedMinutes % 60}m elapsed. " +
+                        "Logging food does not stop the timer.",
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = fastingPromptViewModel::endFastNow,
+                ) { Text("End active fast now") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = fastingPromptViewModel::keepFasting,
+                ) { Text("Log anyway (keep fast running)") }
+            },
         )
     }
 }
@@ -171,6 +205,8 @@ private fun AppNavHost(
             DashboardScreen(
                 onOpenDiary = { navController.navigate(Routes.DIARY) },
                 onAddWeight = { navController.navigate(Routes.WEIGHT) },
+                onOpenExercise = { navController.navigate(Routes.exercise(today)) },
+                onOpenFasting = { navController.navigate(Routes.FASTING) },
             )
         }
 
@@ -187,6 +223,7 @@ private fun AppNavHost(
                 },
                 onOpenDayGoals = { date -> navController.navigate(Routes.dayGoals(date)) },
                 onCopyDay = { navController.navigate(Routes.COPY_DAY) },
+                onOpenExercise = { date -> navController.navigate(Routes.exercise(date)) },
             )
         }
 
@@ -202,7 +239,12 @@ private fun AppNavHost(
         }
 
         composable(Routes.PROGRESS) {
-            ProgressScreen(onLogWeight = { navController.navigate(Routes.WEIGHT) })
+            ProgressScreen(
+                onLogWeight = { navController.navigate(Routes.WEIGHT) },
+                onOpenMeasurements = { navController.navigate(Routes.MEASUREMENTS) },
+                onOpenPhotos = { navController.navigate(Routes.PHOTOS) },
+                onOpenFasting = { navController.navigate(Routes.FASTING) },
+            )
         }
 
         composable(Routes.MORE) {
@@ -219,6 +261,10 @@ private fun AppNavHost(
                     navController.navigate(Routes.search(defaultMeal, today, SearchMode.CUSTOM.name))
                 },
                 onOpenDayGoals = { navController.navigate(Routes.dayGoals(today)) },
+                onOpenMeasurements = { navController.navigate(Routes.MEASUREMENTS) },
+                onOpenPhotos = { navController.navigate(Routes.PHOTOS) },
+                onOpenFasting = { navController.navigate(Routes.FASTING) },
+                onOpenBackup = { navController.navigate(Routes.BACKUP) },
             )
         }
 
@@ -399,6 +445,31 @@ private fun AppNavHost(
                 onBack = { navController.popBackStack() },
                 onSaved = { navController.popBackStack() },
             )
+        }
+
+        composable(
+            route = Routes.EXERCISE,
+            arguments = listOf(
+                navArgument("date") { type = NavType.StringType; defaultValue = "" },
+            ),
+        ) {
+            ExerciseScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(Routes.FASTING) {
+            FastingScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(Routes.MEASUREMENTS) {
+            MeasurementsScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(Routes.PHOTOS) {
+            PhotosScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(Routes.BACKUP) {
+            BackupScreen(onBack = { navController.popBackStack() })
         }
 
         composable(Routes.ONBOARDING_EDIT) {

@@ -66,7 +66,7 @@ data class ExerciseLogModel(
     val id: String,
     val date: LocalDate,
     val timestamp: Long,
-    /** "CARDIO" or "STRENGTH". */
+    /** "CARDIO", "STRENGTH" or "STEPS". */
     val type: String,
     val name: String,
     val minutes: Double,
@@ -82,6 +82,10 @@ data class ExerciseLogModel(
 ) {
     val isCardio: Boolean get() = type == TYPE_CARDIO
     val isStrength: Boolean get() = type == TYPE_STRENGTH
+    val isSteps: Boolean get() = type == TYPE_STEPS
+
+    /** Step count is stored in [minutes] by the steps entity convention. */
+    val stepCount: Long? get() = if (isSteps) minutes.toLong() else null
 
     /** Reconstructs the domain cardio input, when applicable. */
     fun cardioSession(): CardioSession? = intensity?.let {
@@ -100,6 +104,7 @@ data class ExerciseLogModel(
     companion object {
         const val TYPE_CARDIO = "CARDIO"
         const val TYPE_STRENGTH = "STRENGTH"
+        const val TYPE_STEPS = "STEPS"
     }
 }
 
@@ -161,6 +166,40 @@ object ExerciseMapper {
         totalVolumeKg = totalVolumeKg,
         notes = notes,
         clientRecordId = "exercise_$id",
+        createdAt = now,
+    )
+
+    /**
+     * A synthetic daily step row.
+     *
+     * Steps have no natural home in the v1 schema and the schema must stay
+     * frozen, so they reuse the exercise table with a dedicated type. The step
+     * count rides in [ExerciseLogEntity.minutes] (a Double is exact for any
+     * realistic daily step count) and its calorie estimate is stored alongside
+     * but excluded from the exercise-credit query.
+     */
+    fun stepsEntity(
+        id: String,
+        date: LocalDate,
+        timestamp: Long,
+        steps: Long,
+        caloriesKcal: Double,
+        now: Long = System.currentTimeMillis(),
+    ): ExerciseLogEntity = ExerciseLogEntity(
+        id = id,
+        epochDay = date.toEpochDays().toLong(),
+        timestamp = timestamp,
+        type = ExerciseLogModel.TYPE_STEPS,
+        name = "Steps",
+        minutes = steps.toDouble(),
+        intensity = null,
+        met = null,
+        caloriesKcal = caloriesKcal,
+        calorieSource = BurnResult.Source.HEALTH_CONNECT.name,
+        detailsJson = null,
+        totalVolumeKg = null,
+        notes = null,
+        clientRecordId = "steps_${date.toEpochDays()}",
         createdAt = now,
     )
 

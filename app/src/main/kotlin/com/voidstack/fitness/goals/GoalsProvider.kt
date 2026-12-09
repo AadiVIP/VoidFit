@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlin.math.roundToInt
 
 /**
  * Everything needed to compute today's (or any day's) targets, kept live.
@@ -156,6 +157,20 @@ class GoalsProvider(
 
     suspend fun saveExerciseCredit(mode: com.voidstack.fitness.domain.calc.ExerciseCreditMode) {
         updateSettings { it.copy(exerciseCreditMode = mode) }
+    }
+
+    /**
+     * Applies an adaptive-TDEE suggestion as the new calorie goal.
+     *
+     * The request is clamped to the range the goal engine already treats as
+     * safe, so a noisy check-in cannot write a 600 kcal target. Returns false
+     * when the input is not a finite positive number.
+     */
+    suspend fun saveCalorieGoal(kcal: Double): Boolean {
+        if (!kcal.isFinite() || kcal <= 0.0) return false
+        val safe = kcal.roundToInt().coerceIn(1200, 6000)
+        updateSettings { it.copy(customCalorieTarget = safe) }
+        return true
     }
 
     /** Read-modify-write of the single profile row. */

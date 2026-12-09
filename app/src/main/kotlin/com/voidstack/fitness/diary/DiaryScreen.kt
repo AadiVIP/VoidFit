@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -83,6 +84,7 @@ fun DiaryScreen(
     onScanBarcode: (meal: String, date: String) -> Unit,
     onOpenDayGoals: (date: String) -> Unit,
     onCopyDay: () -> Unit,
+    onOpenExercise: (date: String) -> Unit = {},
     viewModel: DiaryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -128,6 +130,14 @@ fun DiaryScreen(
                 onClick = { viewModel.copyDayToTomorrow() },
                 modifier = Modifier.weight(1f),
             ) { Text("→ Tomorrow") }
+            androidx.compose.material3.OutlinedButton(
+                onClick = { onOpenExercise(state.date.toString()) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Filled.DirectionsRun, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Exercise")
+            }
         }
 
         LazyColumn(

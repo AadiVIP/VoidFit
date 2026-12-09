@@ -12,6 +12,7 @@ import com.voidstack.fitness.data.off.OpenFoodFactsClient
 import com.voidstack.fitness.data.search.FoodSearchRepository
 import com.voidstack.fitness.database.DatabaseProvider
 import com.voidstack.fitness.database.VoidFitDatabase
+import com.voidstack.fitness.database.dao.BackupDao
 import com.voidstack.fitness.database.dao.DiaryDao
 import com.voidstack.fitness.database.dao.FastingDao
 import com.voidstack.fitness.database.dao.FoodDao
@@ -20,6 +21,8 @@ import com.voidstack.fitness.database.dao.RecipeDao
 import com.voidstack.fitness.database.dao.SyncMetadataDao
 import com.voidstack.fitness.database.dao.TrackingDao
 import com.voidstack.fitness.diary.DiaryRepository
+import com.voidstack.fitness.exercise.ExerciseRepository
+import com.voidstack.fitness.fasting.FastingRepository
 import com.voidstack.fitness.goals.GoalsProvider
 import com.voidstack.fitness.tracking.TrackingRepository
 import dagger.Module
@@ -27,6 +30,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import javax.inject.Singleton
 
 /**
@@ -74,6 +80,9 @@ object AppModule {
     fun provideSyncMetadataDao(db: VoidFitDatabase): SyncMetadataDao = db.syncMetadataDao()
 
     @Provides
+    fun provideBackupDao(db: VoidFitDatabase): BackupDao = db.backupDao()
+
+    @Provides
     @Singleton
     fun provideOffClient(): OpenFoodFactsClient = OpenFoodFactsClient()
 
@@ -119,7 +128,23 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideDiaryRepository(diaryDao: DiaryDao): DiaryRepository = DiaryRepository(diaryDao)
+    fun provideDiaryRepository(
+        diaryDao: DiaryDao,
+        fastingRepository: FastingRepository,
+    ): DiaryRepository = DiaryRepository(diaryDao, fastingRepository)
+
+    @Provides
+    @Singleton
+    fun provideFastingRepository(fastingDao: FastingDao): FastingRepository =
+        FastingRepository(
+            fastingDao = fastingDao,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
+
+    @Provides
+    @Singleton
+    fun provideExerciseRepository(trackingDao: TrackingDao): ExerciseRepository =
+        ExerciseRepository(trackingDao)
 
     @Provides
     @Singleton

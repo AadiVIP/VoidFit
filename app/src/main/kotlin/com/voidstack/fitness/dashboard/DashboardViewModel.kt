@@ -6,6 +6,8 @@ import com.voidstack.fitness.data.AppClock
 import com.voidstack.fitness.database.mapper.DashboardPreset
 import com.voidstack.fitness.database.mapper.UserSettings
 import com.voidstack.fitness.diary.DiaryRepository
+import com.voidstack.fitness.domain.calc.FastingSession
+import com.voidstack.fitness.fasting.FastingRepository
 import com.voidstack.fitness.diary.model.DiaryDay
 import com.voidstack.fitness.domain.calc.DayTargets
 import com.voidstack.fitness.domain.calc.MacroTargets
@@ -67,6 +69,7 @@ data class DashboardState(
     val previousWeightKg: Double? = null,
     val netCarbsMode: Boolean = false,
     val settings: UserSettings = UserSettings.defaults(),
+    val activeFast: FastingSession? = null,
 ) {
     val remainingKcal: Int get() = day?.remainingKcal ?: 0
     val consumedKcal: Int get() = day?.consumedKcal ?: 0
@@ -97,6 +100,7 @@ class DashboardViewModel @Inject constructor(
     private val diaryRepository: DiaryRepository,
     private val trackingRepository: TrackingRepository,
     private val goalsProvider: GoalsProvider,
+    private val fastingRepository: FastingRepository,
     private val clock: AppClock,
 ) : ViewModel() {
 
@@ -113,7 +117,8 @@ class DashboardViewModel @Inject constructor(
             goalsProvider.targets(date),
             goalsProvider.settings,
             trackingRepository.observeAllWeights(),
-        ) { day, targets, settings, weights ->
+            fastingRepository.active,
+        ) { day, targets, settings, weights, activeFast ->
             val latest = weights.maxByOrNull { it.date }
             val previous = weights.filter { it.date != latest?.date }.maxByOrNull { it.date }
             DashboardState(
@@ -129,6 +134,7 @@ class DashboardViewModel @Inject constructor(
                 previousWeightKg = previous?.weightKg,
                 netCarbsMode = settings.netCarbsMode,
                 settings = settings,
+                activeFast = activeFast,
             )
         }
     }

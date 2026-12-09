@@ -2,6 +2,7 @@
 
 package com.voidstack.fitness.dashboard
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.MonitorWeight
+import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.AssistChip
@@ -34,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +65,8 @@ import kotlinx.datetime.LocalDate
 fun DashboardScreen(
     onOpenDiary: (LocalDate) -> Unit,
     onAddWeight: () -> Unit,
+    onOpenExercise: () -> Unit = {},
+    onOpenFasting: () -> Unit = {},
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -167,25 +172,9 @@ fun DashboardScreen(
 
         item { WeightCard(state, onAddWeight = onAddWeight) }
 
-        item {
-            Card {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Fasting", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "Timer arrives with Plans & Progress in Phase 4.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
+        item { ExerciseCard(state.exerciseKcal, onOpenExercise) }
+
+        item { FastingCard(state.activeFast, onOpenFasting) }
 
         item { Spacer(Modifier.height(48.dp)) }
     }
@@ -333,4 +322,86 @@ private fun WaterGoalDialog(current: Int, onDismiss: () -> Unit, onConfirm: (Int
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/**
+ * Exercise credit today.
+ *
+ * The value is already inside the ring through `DayTargets.exerciseCreditMode`;
+ * this card exists so the user can see the number and edit its source without
+ * walking to the diary.
+ */
+@Composable
+private fun ExerciseCard(exerciseKcal: Double, onOpen: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.DirectionsRun, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Exercise", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (exerciseKcal > 0) {
+                        "${formatKcal(exerciseKcal)} kcal logged today"
+                    } else {
+                        "Log cardio, strength or steps"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onOpen) { Text("Log") }
+        }
+    }
+}
+
+@Composable
+private fun FastingCard(
+    active: com.voidstack.fitness.domain.calc.FastingSession?,
+    onOpen: () -> Unit,
+) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(active?.id) {
+        while (active != null) {
+            now = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1_000)
+        }
+    }
+    val live = active?.let {
+        com.voidstack.fitness.domain.calc.FastingCalculator.currentState(
+            it,
+            kotlinx.datetime.Instant.fromEpochMilliseconds(now),
+        )
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen),
+        colors = CardDefaults.cardColors(
+            containerColor = if (active != null) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Fasting", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (live != null) {
+                        "${active?.protocol?.name} · ${live.elapsedLabel} elapsed · ${live.remainingLabel} left"
+                    } else {
+                        "Not fasting · tap to start a protocol"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            TextButton(onClick = onOpen) { Text(if (active != null) "Open" else "Start") }
+        }
+    }
 }

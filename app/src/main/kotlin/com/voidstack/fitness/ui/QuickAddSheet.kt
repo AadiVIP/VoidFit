@@ -11,11 +11,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -62,6 +64,8 @@ fun QuickAddSheet(
     onQuickMacros: () -> Unit,
     onAddWater: () -> Unit,
     onLogWeight: () -> Unit,
+    onLogExercise: () -> Unit = {},
+    onStartFasting: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -89,6 +93,8 @@ fun QuickAddSheet(
                 QuickAction("Quick add macros", "Protein, carbs and fat in grams", Icons.AutoMirrored.Filled.ArrowForward, onQuickMacros),
                 QuickAction("Add water", "+250 ml", Icons.Filled.LocalDrink, onAddWater),
                 QuickAction("Log weight", "Update the trend", Icons.Filled.MonitorWeight, onLogWeight),
+                QuickAction("Log exercise", "Cardio, strength or steps", Icons.Filled.DirectionsRun, onLogExercise),
+                QuickAction("Start a fast", "14:10, 16:8, 18:6 or custom", Icons.Filled.Timer, onStartFasting),
             )
 
             actions.forEachIndexed { index, action ->

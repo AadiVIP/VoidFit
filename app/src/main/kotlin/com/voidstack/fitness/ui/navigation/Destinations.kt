@@ -102,6 +102,12 @@ object Routes {
     const val COPY_DAY = "copy-day"
     const val WEIGHT = "weight"
 
+    const val EXERCISE = "exercise?date={date}"
+    const val FASTING = "fasting"
+    const val MEASUREMENTS = "measurements"
+    const val PHOTOS = "photos"
+    const val BACKUP = "backup"
+
     fun search(meal: String, date: String, mode: String = SearchMode.FOOD.name): String =
         "search?meal=$meal&date=$date&mode=$mode"
 
@@ -127,6 +133,8 @@ object Routes {
         "quick-add/macros?date=$date&meal=$meal"
 
     fun dayGoals(date: String): String = "day-goals?date=$date"
+
+    fun exercise(date: String): String = "exercise?date=$date"
 }
 
 /** Which tab of the search screen to open. */

@@ -40,6 +40,7 @@ data class DiaryDayData(
  */
 class DiaryRepository(
     private val diaryDao: DiaryDao,
+    private val foodLogListener: FoodLogListener = FoodLogListener.NONE,
 ) {
 
     // ------------------------------------------------------------- reading
@@ -182,6 +183,7 @@ class DiaryRepository(
             updatedAt = now,
         )
         diaryDao.upsert(DiaryMapper.toEntity(entry))
+        foodLogListener.onFoodLogged(now)
         return entry
     }
 
@@ -221,6 +223,7 @@ class DiaryRepository(
             )
         }
         diaryDao.insertAll(entries.map(DiaryMapper::toEntity))
+        foodLogListener.onFoodLogged(now)
         return entries
     }
 
@@ -256,6 +259,7 @@ class DiaryRepository(
             updatedAt = now,
         )
         diaryDao.upsert(DiaryMapper.toEntity(entry))
+        foodLogListener.onFoodLogged(now)
         return entry
     }
 

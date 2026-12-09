@@ -67,6 +67,9 @@ interface RecipeDao {
     @Query("DELETE FROM recipe_ingredients WHERE recipe_id = :recipeId")
     suspend fun deleteIngredientsFor(recipeId: String)
 
+    @Query("SELECT * FROM recipe_ingredients ORDER BY recipe_id ASC, position ASC")
+    suspend fun allRecipeIngredients(): List<RecipeIngredientEntity>
+
     // ---------------------------------------------------------- saved meals
 
     @Upsert
@@ -105,6 +108,9 @@ interface RecipeDao {
 
     @Query("DELETE FROM saved_meal_items WHERE saved_meal_id = :savedMealId")
     suspend fun deleteSavedMealItemsFor(savedMealId: String)
+
+    @Query("SELECT * FROM saved_meal_items ORDER BY saved_meal_id ASC, position ASC")
+    suspend fun allSavedMealItems(): List<SavedMealItemEntity>
 
     // ----------------------------------------------------------- meal plans
 

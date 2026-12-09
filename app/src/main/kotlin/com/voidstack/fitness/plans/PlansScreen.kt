@@ -67,7 +67,7 @@ fun PlansScreen(
                         )
                         Text(
                             "Saved meals and recipes are the building blocks of the weekly " +
-                                "planner. Assemble them now; scheduling arrives with Phase 4.",
+                                "planner. Assemble them now; scheduling arrives with Phase 5.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }

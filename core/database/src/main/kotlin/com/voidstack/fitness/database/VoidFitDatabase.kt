@@ -3,6 +3,7 @@ package com.voidstack.fitness.database
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.voidstack.fitness.database.dao.BackupDao
 import com.voidstack.fitness.database.dao.DiaryDao
 import com.voidstack.fitness.database.dao.FastingDao
 import com.voidstack.fitness.database.dao.FoodDao
@@ -72,6 +73,7 @@ abstract class VoidFitDatabase : RoomDatabase() {
     abstract fun fastingDao(): FastingDao
     abstract fun recipeDao(): RecipeDao
     abstract fun syncMetadataDao(): SyncMetadataDao
+    abstract fun backupDao(): BackupDao
 
     companion object {
         const val VERSION = 1

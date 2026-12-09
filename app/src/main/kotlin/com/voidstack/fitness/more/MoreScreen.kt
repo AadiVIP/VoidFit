@@ -15,7 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WaterDrop
@@ -78,6 +82,10 @@ fun MoreScreen(
     onOpenRecipes: () -> Unit,
     onOpenCustomFoods: () -> Unit,
     onOpenDayGoals: () -> Unit,
+    onOpenMeasurements: () -> Unit = {},
+    onOpenPhotos: () -> Unit = {},
+    onOpenFasting: () -> Unit = {},
+    onOpenBackup: () -> Unit = {},
     viewModel: MoreViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -182,6 +190,54 @@ fun MoreScreen(
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                     },
                     modifier = Modifier.clickable(onClick = onOpenCustomFoods),
+                )
+            }
+
+            item { SectionHeader("Tracking") }
+            item {
+                ListItem(
+                    headlineContent = { Text("Fasting") },
+                    supportingContent = { Text("Protocols, live timer and history") },
+                    leadingContent = { Icon(Icons.Filled.Timer, contentDescription = null) },
+                    trailingContent = {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    },
+                    modifier = Modifier.clickable(onClick = onOpenFasting),
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text("Body measurements") },
+                    supportingContent = { Text("Waist, neck, hips, limbs and body fat") },
+                    leadingContent = { Icon(Icons.Filled.Straighten, contentDescription = null) },
+                    trailingContent = {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    },
+                    modifier = Modifier.clickable(onClick = onOpenMeasurements),
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text("Progress photos") },
+                    supportingContent = { Text("Private timeline and side-by-side compare") },
+                    leadingContent = { Icon(Icons.Filled.CameraAlt, contentDescription = null) },
+                    trailingContent = {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    },
+                    modifier = Modifier.clickable(onClick = onOpenPhotos),
+                )
+            }
+
+            item { SectionHeader("Data") }
+            item {
+                ListItem(
+                    headlineContent = { Text("Backup & export") },
+                    supportingContent = { Text("Full JSON backup or CSV spreadsheet archive") },
+                    leadingContent = { Icon(Icons.Filled.Archive, contentDescription = null) },
+                    trailingContent = {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    },
+                    modifier = Modifier.clickable(onClick = onOpenBackup),
                 )
             }
 

@@ -3,6 +3,10 @@ package com.voidstack.fitness.tracking
 import com.voidstack.fitness.data.Ids
 import com.voidstack.fitness.database.dao.DiaryDao
 import com.voidstack.fitness.database.dao.TrackingDao
+import com.voidstack.fitness.database.mapper.BodyMeasurementMapper
+import com.voidstack.fitness.database.mapper.BodyMeasurementModel
+import com.voidstack.fitness.database.mapper.ProgressPhotoMapper
+import com.voidstack.fitness.database.mapper.ProgressPhotoModel
 import com.voidstack.fitness.database.mapper.TimeSupport
 import com.voidstack.fitness.database.mapper.WaterLogMapper
 import com.voidstack.fitness.database.mapper.WaterLogModel
@@ -72,6 +76,9 @@ class TrackingRepository(
     fun observeAllWeights(): Flow<List<WeightLogModel>> =
         trackingDao.observeAllWeights().map { rows -> rows.map(WeightLogMapper::toModel) }
 
+    suspend fun weights(): List<WeightLogModel> =
+        trackingDao.allWeights().map(WeightLogMapper::toModel)
+
     suspend fun latestWeight(): WeightLogModel? =
         trackingDao.latestWeight()?.let(WeightLogMapper::toModel)
 
@@ -115,6 +122,92 @@ class TrackingRepository(
     suspend fun deleteWeight(date: LocalDate) {
         trackingDao.deleteWeightForDay(date.toEpochDays().toLong())
     }
+
+    // -------------------------------------------------------- measurements
+
+    fun observeMeasurements(): Flow<List<BodyMeasurementModel>> =
+        trackingDao.observeAllMeasurements().map { rows -> rows.map(BodyMeasurementMapper::toModel) }
+
+    suspend fun measurements(): List<BodyMeasurementModel> =
+        trackingDao.allMeasurements().map(BodyMeasurementMapper::toModel)
+
+    /**
+     * Records a tape-measurement snapshot.
+     *
+     * Every field is optional because people measure different things on
+     * different days. A snapshot with nothing filled in is rejected rather than
+     * written as an empty row that pollutes the history.
+     */
+    suspend fun logMeasurement(
+        date: LocalDate,
+        neckCm: Double? = null,
+        chestCm: Double? = null,
+        waistCm: Double? = null,
+        hipsCm: Double? = null,
+        bicepsCm: Double? = null,
+        thighsCm: Double? = null,
+        calfCm: Double? = null,
+        bodyFatPercent: Double? = null,
+        note: String? = null,
+        now: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val model = BodyMeasurementModel(
+            id = Ids.newId(),
+            date = date,
+            timestamp = now,
+            neckCm = neckCm,
+            chestCm = chestCm,
+            waistCm = waistCm,
+            hipsCm = hipsCm,
+            bicepsCm = bicepsCm,
+            thighsCm = thighsCm,
+            calfCm = calfCm,
+            bodyFatPercent = bodyFatPercent,
+            note = note,
+            createdAt = now,
+        )
+        if (!model.hasAnyMeasurement) return false
+        trackingDao.upsertMeasurement(BodyMeasurementMapper.toEntity(model))
+        return true
+    }
+
+    suspend fun deleteMeasurement(id: String) = trackingDao.deleteMeasurement(id)
+
+    // -------------------------------------------------------------- photos
+
+    fun observePhotos(): Flow<List<ProgressPhotoModel>> =
+        trackingDao.observeAllPhotos().map { rows -> rows.map(ProgressPhotoMapper::toModel) }
+
+    suspend fun photos(): List<ProgressPhotoModel> =
+        trackingDao.allPhotos().map(ProgressPhotoMapper::toModel)
+
+    suspend fun logPhoto(
+        date: LocalDate,
+        takenAt: Long,
+        filePath: String,
+        pose: String = "FRONT",
+        weightKg: Double? = null,
+        note: String? = null,
+        now: Long = System.currentTimeMillis(),
+    ): ProgressPhotoModel {
+        val model = ProgressPhotoModel(
+            id = Ids.newId(),
+            date = date,
+            takenAt = takenAt,
+            filePath = filePath,
+            pose = pose,
+            weightKg = weightKg,
+            note = note,
+            createdAt = now,
+        )
+        trackingDao.upsertPhoto(ProgressPhotoMapper.toEntity(model))
+        return model
+    }
+
+    suspend fun deletePhoto(id: String) = trackingDao.deletePhoto(id)
+
+    /** Every referenced photo file, used to find orphans on a cleanup pass. */
+    suspend fun photoPaths(): List<String> = trackingDao.allPhotoPaths()
 
     // -------------------------------------------------------------- streak
 

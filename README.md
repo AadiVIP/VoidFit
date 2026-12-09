@@ -83,8 +83,13 @@ Food search, barcode scanning, label OCR, meal planning, grocery aggregation, fa
   - Deterministic voice/text quick log (`VoiceFoodParser` → local food index → editable confirmation), full custom-food/saved-meal/recipe CRUD, and a recipe builder with cooked-yield maths
   - CameraX + ZXing barcode scanner (torch, permission flow, local-first then Open Food Facts auto-cache) and on-device ML Kit label OCR that only prefills an editable form — never auto-saves
   - **571 passing unit tests** (307 domain + 126 database + 59 data + 79 app), plus 41 Python builder tests
-- [ ] **Phase 4 — Exercise, body progress, fasting, analytics & export**
-  - Cardio/strength logger, weight + EWMA chart, measurements, progress photos, fasting timer, food analysis, weekly digest, adaptive TDEE check-in, CSV/JSON import-export
+- [x] **Phase 4 — Exercise, body progress, fasting, analytics & export**
+  - Cardio catalog with MET burn estimates, manual overrides, quota-aware strength logger with warm-up exclusion and volume totals, and a per-day steps card that stays out of the workout calorie sum
+  - Exercise credit feeds Dashboard and Diary through the `0%`/`50%`/`100%` adjustment, with entry points from the dashboard card, diary day bar, and quick-add sheet
+  - Progress tab with a Canvas weight chart (raw weigh-ins, EWMA trend, target line, `7D`/`30D`/`90D`/`All`), body measurements with unit switching and deltas, and a private photo timeline with two-photo compare
+  - Fasting presets and custom hours with a live elapsed/remaining ring, editable bounds, history streak/compliance, and a non-blocking diary guard that offers to end the fast
+  - Food analysis rankings for calories, protein, carbs, fat, sugar, sodium, saturated fat and fibre over `7D`/`30D`, weekly and monthly digests, rule-based coach insights, and a one-tap adaptive-TDEE goal update
+  - SAF JSON backup/restore with validation-before-write, Replace/Merge modes, and a four-sheet CSV ZIP archive
 - [ ] **Phase 5 — Premium+ meal planner & grocery list**
   - Planner UI with diet/allergen filters, batch meal prep, one-tap log-to-diary, checkable aggregated grocery list
 - [ ] **Phase 6 — Health Connect bidirectional sync**
