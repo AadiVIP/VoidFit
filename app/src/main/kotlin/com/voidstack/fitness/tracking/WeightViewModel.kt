@@ -1,0 +1,122 @@
+package com.voidstack.fitness.tracking
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.voidstack.fitness.data.AppClock
+import com.voidstack.fitness.database.mapper.WeightLogModel
+import com.voidstack.fitness.domain.model.UnitSystem
+import com.voidstack.fitness.database.mapper.UserSettings
+import com.voidstack.fitness.data.UserSettingsRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+import javax.inject.Inject
+
+/** Weight-entry sheet state. */
+data class WeightState(
+    val date: LocalDate,
+    val latest: WeightLogModel? = null,
+    val weightInput: String = "",
+    val bodyFatInput: String = "",
+    val unitSystem: UnitSystem = UnitSystem.METRIC,
+    val saving: Boolean = false,
+    val saved: Boolean = false,
+    val error: String? = null,
+) {
+    /** Pounds are converted before validation so the same bounds apply. */
+    val weightKg: Double?
+        get() = weightInput.toDoubleOrNull()?.let {
+            if (unitSystem == UnitSystem.IMPERIAL) it * 0.45359237 else it
+        }
+
+    val bodyFat: Double? get() = bodyFatInput.toDoubleOrNull()
+
+    val canSave: Boolean
+        get() = weightKg?.let { it in 20.0..700.0 } == true
+}
+
+/**
+ * Weigh-in entry, shared by the dashboard card, the progress tab and the quick
+ * add sheet.
+ *
+ * One entry per day on purpose: stepping on the scale twice in a morning should
+ * correct the number, not add a second reading that makes the trend line wobble.
+ */
+@HiltViewModel
+class WeightViewModel @Inject constructor(
+    private val trackingRepository: TrackingRepository,
+    private val settingsRepository: UserSettingsRepository,
+    private val clock: AppClock,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(WeightState(date = clock.today()))
+    val state: StateFlow<WeightState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val settings: UserSettings = settingsRepository.current()
+            val latest = trackingRepository.latestWeight()
+            _state.update {
+                it.copy(
+                    latest = latest,
+                    unitSystem = settings.profile.unitSystem,
+                    weightInput = latest?.weightKg?.let { kg ->
+                        if (settings.profile.unitSystem == UnitSystem.IMPERIAL) {
+                            (kg / 0.45359237).let { lb -> "%.1f".format(lb) }
+                        } else {
+                            "%.1f".format(kg)
+                        }
+                    }.orEmpty(),
+                    bodyFatInput = latest?.bodyFatPercent?.let { "%.1f".format(it) }.orEmpty(),
+                )
+            }
+        }
+    }
+
+    fun setWeight(value: String) =
+        _state.update { it.copy(weightInput = decimal(value), error = null) }
+
+    fun setBodyFat(value: String) =
+        _state.update { it.copy(bodyFatInput = decimal(value), error = null) }
+
+    fun setDate(date: LocalDate) = _state.update { it.copy(date = date) }
+
+    fun save() {
+        val current = _state.value
+        val kg = current.weightKg
+        if (kg == null || !current.canSave || current.saving) {
+            _state.update { it.copy(error = "Enter a weight between 20 and 700 kg") }
+            return
+        }
+        _state.update { it.copy(saving = true, error = null) }
+        viewModelScope.launch {
+            runCatching {
+                trackingRepository.logWeight(
+                    date = current.date,
+                    weightKg = kg,
+                    bodyFatPercent = current.bodyFat?.takeIf { it in 1.0..75.0 },
+                    now = clock.nowMillis(),
+                )
+            }.onSuccess { ok ->
+                _state.update {
+                    it.copy(
+                        saving = false,
+                        saved = ok,
+                        error = if (ok) null else "Could not save that weight",
+                    )
+                }
+            }.onFailure { e ->
+                _state.update { it.copy(saving = false, error = e.message ?: "Could not save") }
+            }
+        }
+    }
+
+    private fun decimal(value: String): String {
+        val filtered = value.filter { it.isDigit() || it == '.' }
+        return if (filtered.count { it == '.' } > 1) filtered.dropLast(1) else filtered
+    }
+}

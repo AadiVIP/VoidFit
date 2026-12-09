@@ -69,6 +69,7 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -79,6 +80,8 @@ ksp {
 
 dependencies {
     implementation(project(":core:domain"))
+    implementation(project(":core:database"))
+    implementation(project(":core:data"))
 
     // Core AndroidX
     implementation(libs.core.ktx)
@@ -140,6 +143,7 @@ dependencies {
     implementation(libs.camera.camera2)
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
+    implementation(libs.guava.listenablefuture)
     implementation(libs.zxing.core)
     implementation(libs.mlkit.text.recognition)
 
@@ -153,6 +157,9 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.turbine)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.room.testing)
 
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.espresso.core)

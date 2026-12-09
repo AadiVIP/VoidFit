@@ -74,8 +74,15 @@ Food search, barcode scanning, label OCR, meal planning, grocery aggregation, fa
   - `scripts/build_food_db.py` — stdlib-only Python 3 builder that ingests USDA FoodData Central and IFCT, derives its DDL from Room's own exported schema so the identity hash matches by construction, and emits a pre-populated `food_core.db` with the index pre-built and verified
   - Open Food Facts client (`User-Agent: VoidFit/1.0`) with barcode lookup, text search, serving/100 g normalisation, and automatic cache-on-fetch so repeat scans and searches work fully offline
   - **492 passing unit tests** (307 domain + 126 database + 59 data), plus 41 Python builder tests
-- [ ] **Phase 3 — Core diary, dashboard, onboarding & scanning**
-  - Onboarding, dashboard ring, food diary (timestamps, copy, multi-day, quick-add), food search, custom food/recipe builder, CameraX barcode scanner, OCR label capture
+- [x] **Phase 3 — Core diary, dashboard, onboarding & scanning**
+  - Material 3 app shell: five-tab navigation (Dashboard, Diary, Plans, Progress, More), Material You dynamic colour, light/dark/AMOLED themes, predictive back, and a global quick-add sheet (search, barcode, label OCR, voice log, calories/macros, water, weight)
+  - Onboarding wizard with profile stats, BMR formula selection, safety-floored goals, percentage or exact-gram macros, net-carbs mode, exercise credit, per-weekday calorie cycling, and per-meal splits — re-runnable from More without losing non-goal settings
+  - Dashboard calorie ring, macro bars with four presets (*Calories & Macros*, *Heart Healthy*, *Carb Conscious*, *Custom*), water widget, streak badge, fasting chip, and weigh-in card
+  - Diary with date switching, collapsible meals, timestamps, edit/move/delete, whole-day and per-meal copy, multi-day batch logging, day-specific goal overrides, and quick-add calories/macros
+  - Offline FTS4 food search with ranking plus live Open Food Facts search cached for later offline use; Recent/Frequent/Custom/Saved Meals/Recipes tabs
+  - Deterministic voice/text quick log (`VoiceFoodParser` → local food index → editable confirmation), full custom-food/saved-meal/recipe CRUD, and a recipe builder with cooked-yield maths
+  - CameraX + ZXing barcode scanner (torch, permission flow, local-first then Open Food Facts auto-cache) and on-device ML Kit label OCR that only prefills an editable form — never auto-saves
+  - **571 passing unit tests** (307 domain + 126 database + 59 data + 79 app), plus 41 Python builder tests
 - [ ] **Phase 4 — Exercise, body progress, fasting, analytics & export**
   - Cardio/strength logger, weight + EWMA chart, measurements, progress photos, fasting timer, food analysis, weekly digest, adaptive TDEE check-in, CSV/JSON import-export
 - [ ] **Phase 5 — Premium+ meal planner & grocery list**
@@ -96,7 +103,7 @@ Requires JDK 17+ and the Android SDK (API 35).
 ./gradlew :core:domain:test
 
 # Full verification gate: unit tests for every module + debug APK
-./gradlew testDebugUnitTest assembleDebug
+./gradlew :core:domain:test testDebugUnitTest assembleDebug
 
 # Validate and rebuild the bundled food database asset (standard library only)
 python3 scripts/build_food_db.py --dry-run

@@ -21,6 +21,7 @@ kotlinxCoroutines = "1.9.0"
 kotlinxImmutable = "0.3.8"
 healthConnect = "1.1.0-alpha07"
 camera = "1.4.1"
+guava = "33.3.1-android"
 zxing = "3.5.3"
 mlkitText = "16.0.1"
 securityCrypto = "1.1.0-alpha06"
@@ -100,6 +101,7 @@ camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "
 camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camera" }
 camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camera" }
 camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camera" }
+guava-listenablefuture = { group = "com.google.guava", name = "guava", version.ref = "guava" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitText" }
 

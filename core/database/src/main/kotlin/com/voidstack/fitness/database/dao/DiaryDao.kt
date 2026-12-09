@@ -72,6 +72,10 @@ interface DiaryDao {
     @Query("SELECT DISTINCT entry_date FROM diary_entries ORDER BY entry_date DESC")
     suspend fun daysWithEntries(): List<Long>
 
+    /** Live version of [daysWithEntries], used by the streak badge. */
+    @Query("SELECT DISTINCT entry_date FROM diary_entries ORDER BY entry_date DESC")
+    fun observeDaysWithEntries(): Flow<List<Long>>
+
     @Query("SELECT COUNT(*) FROM diary_entries WHERE entry_date = :epochDay")
     suspend fun countFor(epochDay: Long): Int
 
