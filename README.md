@@ -51,7 +51,7 @@ Food search, barcode scanning, label OCR, meal planning, grocery aggregation, fa
 - **Language:** Kotlin 2.0, Coroutines, Flow, Kotlinx Serialization, Kotlinx Datetime
 - **UI:** Jetpack Compose + **Material 3** (Material You dynamic colour, dark/light/AMOLED themes, predictive back)
 - **Architecture:** Clean Architecture, MVI/MVVM, pure-Kotlin domain module
-- **Storage:** Room (SQLite with **FTS5** full-text search), DataStore, Keystore-encrypted secrets
+- **Storage:** Room (SQLite with an **FTS4** full-text index), DataStore, Keystore-encrypted secrets
 - **DI:** Hilt (KSP, no KAPT)
 - **Networking:** Ktor Client
 - **Camera & scanning:** CameraX + ZXing for offline barcodes, ML Kit on-device OCR for labels
@@ -67,8 +67,13 @@ Food search, barcode scanning, label OCR, meal planning, grocery aggregation, fa
   - Gradle Kotlin DSL project, version catalog, Material 3 theme, Hilt/Compose app shell
   - Complete `:core:domain` engine: BMR/TDEE, goal + safety floors, macros (%, grams, per-day cycling, per-meal, net carbs), EWMA adaptive TDEE, meal-plan solver, recipe/grocery math, BM25 + fuzzy food ranking, voice parser, nutrition-label parser, fasting, exercise METs, unit conversion, analytics, CSV/JSON export
   - **307 passing `:core:domain` unit tests**
-- [ ] **Phase 2 — Database (Room + FTS5), seed data & food pipeline**
-  - Full Room schema, FTS5 index, 250+ verified starter foods, `scripts/build_food_db.py` (USDA FoodData Central + IFCT), Open Food Facts v3 client with automatic local caching
+- [x] **Phase 2 — Database (Room + FTS4), seed data & food pipeline**
+  - Full Room schema (18 entities / 19 tables) with KSP schema export and a clean bidirectional mapper layer onto `:core:domain`
+  - **FTS4** full-text index with `unicode61 remove_diacritics`, kept in sync by insert/update/delete triggers. (Not FTS5: Android's platform SQLite is never compiled with the FTS5 module — `no such module: fts5` — so FTS4 is the only option that works on a real device without shipping a bundled SQLite binary.)
+  - **253 verified offline seed foods** covering global staples and Indian foods (roti/phulka/paratha, rice, dal varieties, rajma, chole, paneer, curd, ghee, poha, upma, idli, dosa, sambar, sattu, besan, soy chunks, tofu, and more), validated by an Atwater energy cross-check and structural invariants
+  - `scripts/build_food_db.py` — stdlib-only Python 3 builder that ingests USDA FoodData Central and IFCT, derives its DDL from Room's own exported schema so the identity hash matches by construction, and emits a pre-populated `food_core.db` with the index pre-built and verified
+  - Open Food Facts client (`User-Agent: VoidFit/1.0`) with barcode lookup, text search, serving/100 g normalisation, and automatic cache-on-fetch so repeat scans and searches work fully offline
+  - **492 passing unit tests** (307 domain + 126 database + 59 data), plus 41 Python builder tests
 - [ ] **Phase 3 — Core diary, dashboard, onboarding & scanning**
   - Onboarding, dashboard ring, food diary (timestamps, copy, multi-day, quick-add), food search, custom food/recipe builder, CameraX barcode scanner, OCR label capture
 - [ ] **Phase 4 — Exercise, body progress, fasting, analytics & export**
@@ -92,6 +97,10 @@ Requires JDK 17+ and the Android SDK (API 35).
 
 # Full verification gate: unit tests for every module + debug APK
 ./gradlew testDebugUnitTest assembleDebug
+
+# Validate and rebuild the bundled food database asset (standard library only)
+python3 scripts/build_food_db.py --dry-run
+python3 scripts/test_build_food_db.py
 ```
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.

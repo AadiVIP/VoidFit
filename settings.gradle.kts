@@ -24,3 +24,5 @@ rootProject.name = "VoidFit"
 
 include(":app")
 include(":core:domain")
+include(":core:database")
+include(":core:data")

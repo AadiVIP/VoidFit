@@ -48,6 +48,8 @@ local.secrets
 !gradle/wrapper/gradle-wrapper.jar
 
 # --- Generated / cached ---
+__pycache__/
+*.pyc
 .kotlin/
 *.log
 *.tmp
@@ -62,9 +64,15 @@ reports/
 out/
 
 # --- Database artifacts that could contain user data ---
+# Only the generated, reproducible food asset is tracked; every other .db is
+# either a build output or a local database holding real diary data.
 *.db
 *.db-shm
 *.db-wal
 *.sqlite
 *.sqlite3
-!app/src/main/assets/databases/food_core.db
+!core/database/src/main/assets/db/food_core.db
+
+# --- Local scratch ---
+# The project brief is the author's own working document, not part of the app.
+prompt.md
