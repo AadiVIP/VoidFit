@@ -3,7 +3,12 @@ package com.voidstack.fitness
 import android.app.Application
 import com.voidstack.fitness.database.DatabaseProvider
 import com.voidstack.fitness.database.VoidFitDatabase
+import com.voidstack.fitness.plans.StarterRecipeSeeder
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -20,11 +25,19 @@ class VoidFitApplication : Application() {
     @Inject
     lateinit var database: VoidFitDatabase
 
+    @Inject
+    lateinit var starterRecipeSeeder: StarterRecipeSeeder
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         DatabaseProvider.seedAsync(
             database = database,
             context = this,
         )
+        appScope.launch {
+            runCatching { starterRecipeSeeder.seedIfNeeded() }
+        }
     }
 }

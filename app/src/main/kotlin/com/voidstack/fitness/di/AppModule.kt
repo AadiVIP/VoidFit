@@ -24,6 +24,9 @@ import com.voidstack.fitness.diary.DiaryRepository
 import com.voidstack.fitness.exercise.ExerciseRepository
 import com.voidstack.fitness.fasting.FastingRepository
 import com.voidstack.fitness.goals.GoalsProvider
+import com.voidstack.fitness.plans.GroceryListRepository
+import com.voidstack.fitness.plans.MealPlanRepository
+import com.voidstack.fitness.plans.StarterRecipeSeeder
 import com.voidstack.fitness.tracking.TrackingRepository
 import dagger.Module
 import dagger.Provides
@@ -159,4 +162,41 @@ object AppModule {
         foodDao: FoodDao,
         recipeDao: RecipeDao,
     ): CatalogRepository = CatalogRepository(foodDao, recipeDao)
+
+    @Provides
+    @Singleton
+    fun provideStarterRecipeSeeder(
+        foodDao: FoodDao,
+        recipeDao: RecipeDao,
+        preferences: SettingsPreferences,
+        clock: AppClock,
+    ): StarterRecipeSeeder = StarterRecipeSeeder(
+        foodDao = foodDao,
+        recipeDao = recipeDao,
+        preferences = preferences,
+        clock = clock,
+    )
+
+    @Provides
+    @Singleton
+    fun provideMealPlanRepository(
+        recipeDao: RecipeDao,
+        diaryDao: DiaryDao,
+        diaryRepository: DiaryRepository,
+        goalsProvider: GoalsProvider,
+        clock: AppClock,
+    ): MealPlanRepository = MealPlanRepository(
+        recipeDao = recipeDao,
+        diaryDao = diaryDao,
+        diaryRepository = diaryRepository,
+        goalsProvider = goalsProvider,
+        clock = clock,
+    )
+
+    @Provides
+    @Singleton
+    fun provideGroceryListRepository(
+        recipeDao: RecipeDao,
+        clock: AppClock,
+    ): GroceryListRepository = GroceryListRepository(recipeDao, clock)
 }

@@ -143,6 +143,17 @@ object MealPlanSolver {
     /** Penalty for leaving a planned slot empty — a plan must cover every slot. */
     private const val EMPTY_SLOT_PENALTY = 0.35
 
+    /**
+     * Public projection of the solver's own filter.
+     *
+     * Slot editing needs the exact same candidate pool the generator would use;
+     * duplicating the diet/allergen/tag/prep rules in the UI layer would let the
+     * two drift until a "valid" swap produced a plan the solver itself would
+     * have rejected.
+     */
+    fun eligibleRecipes(recipes: List<PlanRecipe>, request: PlanRequest): List<PlanRecipe> =
+        filterRecipes(recipes, request, mutableListOf())
+
     fun solve(recipes: List<PlanRecipe>, request: PlanRequest): MealPlan {
         require(request.isConsistent) {
             "PlanRequest must provide targets for every requested day"

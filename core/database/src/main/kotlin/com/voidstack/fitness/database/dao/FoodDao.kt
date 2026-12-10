@@ -62,6 +62,9 @@ interface FoodDao {
     @Query("SELECT * FROM foods WHERE id = :id")
     suspend fun findById(id: String): FoodEntity?
 
+    @Query("SELECT * FROM foods WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<FoodEntity>
+
     @Query("SELECT * FROM foods WHERE barcode = :barcode LIMIT 1")
     suspend fun findByBarcode(barcode: String): FoodEntity?
 

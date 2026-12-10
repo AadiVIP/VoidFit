@@ -36,6 +36,8 @@ data class AppPreferences(
     val weekdayMultipliers: Map<DayOfWeek, Double> = emptyMap(),
     /** Bumped when the user re-runs onboarding from More → Profile. */
     val profileRevision: Int = 0,
+    /** True once the built-in starter recipe library has been inserted. */
+    val starterRecipesSeeded: Boolean = false,
 )
 
 /** Storage seam so ViewModels can be tested against a fake, not DataStore. */
@@ -46,6 +48,7 @@ interface SettingsPreferences {
     suspend fun setDynamicColor(enabled: Boolean)
     suspend fun setWeekdayMultipliers(multipliers: Map<DayOfWeek, Double>)
     suspend fun bumpProfileRevision()
+    suspend fun setStarterRecipesSeeded(seeded: Boolean)
 }
 
 private val Context.preferenceStore: DataStore<Preferences> by preferencesDataStore(
@@ -73,6 +76,7 @@ class DataStorePreferences(context: Context) : SettingsPreferences {
                 useDynamicColor = prefs[KEY_DYNAMIC] ?: true,
                 weekdayMultipliers = decodeMultipliers(prefs[KEY_WEEKDAY]),
                 profileRevision = prefs[KEY_REVISION]?.toIntOrNull() ?: 0,
+                starterRecipesSeeded = prefs[KEY_STARTER_RECIPES] ?: false,
             )
         }
 
@@ -99,6 +103,10 @@ class DataStorePreferences(context: Context) : SettingsPreferences {
         }
     }
 
+    override suspend fun setStarterRecipesSeeded(seeded: Boolean) {
+        store.edit { it[KEY_STARTER_RECIPES] = seeded }
+    }
+
     private fun encodeMultipliers(multipliers: Map<DayOfWeek, Double>): String =
         DayOfWeek.entries.joinToString(",") { day ->
             val value = multipliers[day] ?: 1.0
@@ -122,5 +130,6 @@ class DataStorePreferences(context: Context) : SettingsPreferences {
         val KEY_DYNAMIC = booleanPreferencesKey("dynamic_color")
         val KEY_WEEKDAY = stringPreferencesKey("weekday_multipliers")
         val KEY_REVISION = stringPreferencesKey("profile_revision")
+        val KEY_STARTER_RECIPES = booleanPreferencesKey("starter_recipes_seeded")
     }
 }

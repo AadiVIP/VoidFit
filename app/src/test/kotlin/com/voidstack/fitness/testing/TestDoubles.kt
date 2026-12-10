@@ -60,6 +60,10 @@ class FakeSettingsPreferences(
     override suspend fun bumpProfileRevision() {
         state.update { it.copy(profileRevision = it.profileRevision + 1) }
     }
+
+    override suspend fun setStarterRecipesSeeded(seeded: Boolean) {
+        state.update { it.copy(starterRecipesSeeded = seeded) }
+    }
 }
 
 /** Epoch millis at local start of day, for diary timestamp assertions. */

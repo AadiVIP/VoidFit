@@ -90,8 +90,16 @@ Food search, barcode scanning, label OCR, meal planning, grocery aggregation, fa
   - Fasting presets and custom hours with a live elapsed/remaining ring, editable bounds, history streak/compliance, and a non-blocking diary guard that offers to end the fast
   - Food analysis rankings for calories, protein, carbs, fat, sugar, sodium, saturated fat and fibre over `7D`/`30D`, weekly and monthly digests, rule-based coach insights, and a one-tap adaptive-TDEE goal update
   - SAF JSON backup/restore with validation-before-write, Replace/Merge modes, and a four-sheet CSV ZIP archive
-- [ ] **Phase 5 — Premium+ meal planner & grocery list**
-  - Planner UI with diet/allergen filters, batch meal prep, one-tap log-to-diary, checkable aggregated grocery list
+- [x] **Phase 5 — Premium+ meal planner & grocery list**
+  - Plans hub with four Material 3 tabs — weekly meal plan, grocery list, recipe library and saved-meal library — plus a preferences sheet for diet style (omnivore, vegetarian, eggitarian, vegan, high-protein, low-carb), allergen exclusions, prep-time cap, meals per day and meal-prep mode
+  - Seven-day planner with a day selector, target-vs-planned calorie and macro bars per day, a weekly summary header, and one-tap generation through `MealPlanSolver` against the user's live per-day goals
+  - Slot-level editing: swap from the solver's own filtered candidates, scale servings, remove a meal, assign into an empty slot, or re-roll a single day without wiping the rest of the week
+  - Solver notices are persisted with the plan and surfaced in an honest Material 3 banner — `PARTIAL` weeks and repeat-cap relaxations are never swallowed
+  - Bundled library of **30 starter recipes** covering all six diet styles across breakfast, lunch, dinner and snacks, built exclusively from the 253 seeded `food_*` rows; the idempotent DataStore-flagged seeder verifies every food id before inserting and can be re-run from Plans when the library is empty
+  - Meal-prep mode reuses each cooked recipe across a configurable batch window and shows batch totals ("Prep 4 servings on Mon") alongside the plan
+  - One-tap log-to-diary for a slot or a whole planned day, with a duplicate-log confirmation guard and the Phase 4 active-fast prompt firing through the normal diary listener
+  - Grocery list aggregated from the active plan (including meal-prep serving scaling), normalised to g/kg, grouped by aisle, with check/uncheck and strikethrough, manual items, edit/delete, Clear Checked, and Rebuild from Meal Plan that preserves manual rows unless explicitly cleared
+  - **648 passing unit tests** (307 domain + 126 database + 59 data + 156 app), plus 41 Python builder tests
 - [ ] **Phase 6 — Health Connect bidirectional sync**
   - Deterministic `clientRecordId` writes, deduplicated reads, delta change-token sync via WorkManager, sync diagnostics
 - [ ] **Phase 7 — Optional BYOK AI layer & final polish**

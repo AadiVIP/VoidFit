@@ -126,6 +126,12 @@ interface RecipeDao {
     @Query("SELECT * FROM meal_plans WHERE id = :id")
     suspend fun plan(id: String): MealPlanEntity?
 
+    @Query("SELECT * FROM meal_plans WHERE start_epoch_day = :epochDay ORDER BY created_at DESC LIMIT 1")
+    fun observePlanForStart(epochDay: Long): Flow<MealPlanEntity?>
+
+    @Query("SELECT * FROM meal_plans ORDER BY created_at DESC LIMIT 1")
+    suspend fun latestPlan(): MealPlanEntity?
+
     @Query("DELETE FROM meal_plans WHERE id = :id")
     suspend fun deletePlan(id: String)
 
@@ -146,6 +152,12 @@ interface RecipeDao {
     @Query("SELECT * FROM grocery_items ORDER BY position ASC, name ASC")
     suspend fun allGroceryItems(): List<GroceryItemEntity>
 
+    @Query("SELECT * FROM grocery_items WHERE id = :id")
+    suspend fun groceryItem(id: String): GroceryItemEntity?
+
+    @Query("DELETE FROM grocery_items WHERE plan_id IS NOT NULL")
+    suspend fun clearGeneratedGrocery()
+
     @Query("UPDATE grocery_items SET is_checked = :checked WHERE id = :id")
     suspend fun setGroceryChecked(id: String, checked: Boolean)
 
@@ -160,6 +172,9 @@ interface RecipeDao {
 
     @Query("DELETE FROM grocery_items WHERE plan_id = :planId")
     suspend fun clearGroceryForPlan(planId: String)
+
+    @Query("DELETE FROM grocery_items WHERE id = :id")
+    suspend fun deleteGroceryItem(id: String)
 
     /** Replaces the grocery list for a plan in one transaction. */
     @Transaction
