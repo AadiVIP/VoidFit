@@ -30,6 +30,9 @@ import androidx.navigation.navArgument
 import com.voidstack.fitness.catalog.CustomFoodScreen
 import com.voidstack.fitness.catalog.RecipeBuilderScreen
 import com.voidstack.fitness.catalog.SavedMealsScreen
+import com.voidstack.fitness.ai.AiSettingsScreen
+import com.voidstack.fitness.ai.CoachScreen
+import com.voidstack.fitness.ai.MealPhotoScreen
 import com.voidstack.fitness.dashboard.DashboardScreen
 import com.voidstack.fitness.diary.CopyDayScreen
 import com.voidstack.fitness.diary.DayGoalsScreen
@@ -67,6 +70,7 @@ fun VoidFitApp(
     shellViewModel: ShellViewModel = hiltViewModel(),
 ) {
     val shell by shellViewModel.state.collectAsStateWithLifecycle()
+    val visionReady by shellViewModel.visionReady.collectAsStateWithLifecycle()
     val fastingPromptViewModel: FastPromptViewModel = hiltViewModel()
     val fastPrompt by fastingPromptViewModel.prompt.collectAsStateWithLifecycle()
     val navController = rememberNavController()
@@ -152,6 +156,8 @@ fun VoidFitApp(
                 shellViewModel.closeSheet(); navigate(Routes.barcodeScan(meal, date))
             },
             onScanLabel = { shellViewModel.closeSheet(); navigate(Routes.LABEL_SCAN) },
+            showMealPhoto = visionReady,
+            onScanMeal = { shellViewModel.closeSheet(); navigate(Routes.MEAL_PHOTO) },
             onVoice = { shellViewModel.closeSheet(); navigate(Routes.voiceLog(date, meal)) },
             onQuickCalories = {
                 shellViewModel.closeSheet(); navigate(Routes.quickCalories(date, meal))
@@ -245,6 +251,7 @@ private fun AppNavHost(
                 onOpenMeasurements = { navController.navigate(Routes.MEASUREMENTS) },
                 onOpenPhotos = { navController.navigate(Routes.PHOTOS) },
                 onOpenFasting = { navController.navigate(Routes.FASTING) },
+                onOpenCoach = { navController.navigate(Routes.COACH) },
             )
         }
 
@@ -267,6 +274,23 @@ private fun AppNavHost(
                 onOpenFasting = { navController.navigate(Routes.FASTING) },
                 onOpenBackup = { navController.navigate(Routes.BACKUP) },
                 onOpenHealthConnect = { navController.navigate(Routes.HEALTH_CONNECT) },
+                onOpenAiSettings = { navController.navigate(Routes.AI_SETTINGS) },
+                onOpenCoach = { navController.navigate(Routes.COACH) },
+            )
+        }
+
+        composable(Routes.AI_SETTINGS) {
+            AiSettingsScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(Routes.COACH) {
+            CoachScreen(onBack = { navController.popBackStack() })
+        }
+
+        composable(Routes.MEAL_PHOTO) {
+            MealPhotoScreen(
+                onBack = { navController.popBackStack() },
+                onLogged = { navController.popBackStack() },
             )
         }
 

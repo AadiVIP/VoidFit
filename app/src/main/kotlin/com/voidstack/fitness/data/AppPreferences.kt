@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.voidstack.fitness.database.mapper.ThemeMode
+import com.voidstack.fitness.domain.ai.AiConfig
+import com.voidstack.fitness.domain.ai.AiProviderPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.DayOfWeek
@@ -40,6 +42,12 @@ data class AppPreferences(
     val starterRecipesSeeded: Boolean = false,
     /** Health Connect sync preferences. Empty by default: sync is opt-in. */
     val healthConnect: HealthConnectSettings = HealthConnectSettings(),
+    /**
+     * Optional BYOK AI configuration. Disabled by default and never carries the
+     * API key — only its presence, so this object is always safe to persist,
+     * export and log.
+     */
+    val ai: AiConfig = AiConfig(),
 )
 
 /**
@@ -70,6 +78,8 @@ interface SettingsPreferences {
     suspend fun bumpProfileRevision()
     suspend fun setStarterRecipesSeeded(seeded: Boolean)
     suspend fun setHealthConnect(settings: HealthConnectSettings)
+    /** Persists non-secret AI settings. The API key never travels through here. */
+    suspend fun setAi(config: AiConfig)
 }
 
 private val Context.preferenceStore: DataStore<Preferences> by preferencesDataStore(
@@ -107,6 +117,19 @@ class DataStorePreferences(context: Context) : SettingsPreferences {
                     importSteps = prefs[KEY_HC_STEPS] ?: true,
                     importScale = prefs[KEY_HC_SCALE] ?: true,
                     backgroundSync = prefs[KEY_HC_BACKGROUND] ?: false,
+                ),
+                ai = AiConfig(
+                    // `enabled` can only be true if a keyless local server or a
+                    // stored key exists; the repository reconciles presence on
+                    // read, but defaulting to false keeps a stale flag harmless.
+                    enabled = prefs[KEY_AI_ENABLED] ?: false,
+                    presetId = prefs[KEY_AI_PRESET] ?: AiProviderPreset.OPENROUTER.id,
+                    baseUrl = prefs[KEY_AI_BASE_URL] ?: AiProviderPreset.OPENROUTER.baseUrl,
+                    textModel = prefs[KEY_AI_TEXT_MODEL]
+                        ?: AiProviderPreset.OPENROUTER.defaultTextModel,
+                    visionModel = prefs[KEY_AI_VISION_MODEL]
+                        ?: AiProviderPreset.OPENROUTER.defaultVisionModel,
+                    apiKeyPresent = false,
                 ),
             )
         }
@@ -151,6 +174,16 @@ class DataStorePreferences(context: Context) : SettingsPreferences {
         }
     }
 
+    override suspend fun setAi(config: AiConfig) {
+        store.edit { prefs ->
+            prefs[KEY_AI_ENABLED] = config.enabled
+            prefs[KEY_AI_PRESET] = config.presetId
+            prefs[KEY_AI_BASE_URL] = config.baseUrl
+            prefs[KEY_AI_TEXT_MODEL] = config.textModel
+            prefs[KEY_AI_VISION_MODEL] = config.visionModel
+        }
+    }
+
     private fun encodeMultipliers(multipliers: Map<DayOfWeek, Double>): String =
         DayOfWeek.entries.joinToString(",") { day ->
             val value = multipliers[day] ?: 1.0
@@ -183,5 +216,10 @@ class DataStorePreferences(context: Context) : SettingsPreferences {
         val KEY_HC_STEPS = booleanPreferencesKey("health_connect_steps")
         val KEY_HC_SCALE = booleanPreferencesKey("health_connect_scale")
         val KEY_HC_BACKGROUND = booleanPreferencesKey("health_connect_background")
+        val KEY_AI_ENABLED = booleanPreferencesKey("ai_enabled")
+        val KEY_AI_PRESET = stringPreferencesKey("ai_preset")
+        val KEY_AI_BASE_URL = stringPreferencesKey("ai_base_url")
+        val KEY_AI_TEXT_MODEL = stringPreferencesKey("ai_text_model")
+        val KEY_AI_VISION_MODEL = stringPreferencesKey("ai_vision_model")
     }
 }

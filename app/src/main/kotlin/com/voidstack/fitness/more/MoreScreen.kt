@@ -16,9 +16,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Restaurant
@@ -88,6 +90,8 @@ fun MoreScreen(
     onOpenFasting: () -> Unit = {},
     onOpenBackup: () -> Unit = {},
     onOpenHealthConnect: () -> Unit = {},
+    onOpenAiSettings: () -> Unit = {},
+    onOpenCoach: () -> Unit = {},
     viewModel: MoreViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -255,6 +259,48 @@ fun MoreScreen(
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                     },
                     modifier = Modifier.clickable(onClick = onOpenBackup),
+                )
+            }
+
+            item { SectionHeader("Optional AI") }
+            item {
+                ListItem(
+                    headlineContent = { Text("AI features") },
+                    supportingContent = {
+                        Text(
+                            when {
+                                !state.aiEnabled ->
+                                    "Off — everything works offline. Add your own key to unlock extras"
+                                state.aiTextReady ->
+                                    "On · ${state.aiProviderLabel}" +
+                                        if (state.aiVisionReady) " · photo scan available" else ""
+                                else -> "On but incomplete — set a key and model ids"
+                            },
+                        )
+                    },
+                    leadingContent = {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null)
+                    },
+                    trailingContent = {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    },
+                    modifier = Modifier.clickable(onClick = onOpenAiSettings),
+                )
+            }
+            item {
+                ListItem(
+                    headlineContent = { Text("Ask the coach") },
+                    supportingContent = {
+                        Text(
+                            if (state.aiTextReady) "Chat about your last 14 days"
+                            else "See your 14-day digest and rule-based insights",
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Filled.Psychology, contentDescription = null) },
+                    trailingContent = {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    },
+                    modifier = Modifier.clickable(onClick = onOpenCoach),
                 )
             }
 

@@ -151,6 +151,7 @@ fun LabelScannerScreen(
                         state = state,
                         onRetake = viewModel::reset,
                         onUse = { prefill -> onUseValues(prefill.encode()) },
+                        onRetryWithVision = viewModel::retryWithVision,
                         modifier = Modifier.weight(1f),
                     )
                 } else if (!hasPermission) {
@@ -254,6 +255,7 @@ private fun ParsedReview(
     state: LabelScanState,
     onRetake: () -> Unit,
     onUse: (com.voidstack.fitness.catalog.prefill.LabelPrefill) -> Unit,
+    onRetryWithVision: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val parsed = state.parsed ?: return
@@ -272,7 +274,11 @@ private fun ParsedReview(
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    if (state.ready) "Found a nutrition table" else "Could not read the table",
+                    when {
+                        !state.ready -> "Could not read the table"
+                        state.readByAi -> "Read by the vision model"
+                        else -> "Found a nutrition table"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -287,6 +293,47 @@ private fun ParsedReview(
                             parsed.servingSizeRaw?.let { " ($it)" }.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
                     )
+                }
+            }
+        }
+
+        // The AI retry is offered only when the deterministic read came up short,
+        // and it is always labelled as optional. ML Kit stays the default path.
+        if (state.canTryVision && !state.ready) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                ),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Try a vision model",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Send this one photo to the AI provider you configured to re-read the " +
+                            "table. The result still opens the same editable form — nothing is saved.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Button(
+                        onClick = onRetryWithVision,
+                        enabled = !state.visionReading,
+                    ) {
+                        if (state.visionReading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Asking the model…")
+                        } else {
+                            Text("Parse with Vision AI")
+                        }
+                    }
+                    state.visionNotice?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }

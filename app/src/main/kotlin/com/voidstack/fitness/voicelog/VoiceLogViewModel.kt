@@ -3,13 +3,15 @@ package com.voidstack.fitness.voicelog
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.voidstack.fitness.ai.AiDiaryWriter
+import com.voidstack.fitness.ai.AiService
+import com.voidstack.fitness.ai.AiSettingsRepository
 import com.voidstack.fitness.data.AppClock
 import com.voidstack.fitness.data.search.FoodSearchRepository
 import com.voidstack.fitness.database.mapper.FoodModel
 import com.voidstack.fitness.diary.DiaryRepository
-import com.voidstack.fitness.diary.model.Portion
 import com.voidstack.fitness.diary.timestampFor
-import com.voidstack.fitness.domain.calc.FoodUnit
+import com.voidstack.fitness.domain.model.Nutrients
 import com.voidstack.fitness.domain.calc.UnitConverter
 import com.voidstack.fitness.domain.parse.ParsedFoodMention
 import com.voidstack.fitness.domain.parse.VoiceFoodParser
@@ -31,13 +33,29 @@ data class ResolvedMention(
     val selectedIndex: Int = 0,
     val include: Boolean = true,
     val grams: Double,
+    /**
+     * Nutrition the model estimated when no local food matched.
+     *
+     * Kept separate from [candidates] on purpose: a match is *data* from the food
+     * table, an estimate is the model's opinion. The screen badges the latter so
+     * the two can never be confused in review.
+     */
+    val estimate: Nutrients? = null,
 ) {
     val selected: FoodModel? get() = candidates.getOrNull(selectedIndex)
     val hasMatch: Boolean get() = candidates.isNotEmpty()
 
-    /** Nutrition for the chosen portion. */
+    /** True when this row will be saved from the model's estimate, not the DB. */
+    val usingEstimate: Boolean get() = !hasMatch && estimate != null
+
+    /** Nutrition for the chosen portion, from the match or the estimate. */
     val calories: Double
-        get() = selected?.per100g?.forGrams(grams)?.caloriesKcal ?: 0.0
+        get() = selected?.per100g?.forGrams(grams)?.caloriesKcal
+            ?: estimate?.forGrams(grams)?.caloriesKcal
+            ?: 0.0
+
+    /** True when this row can be included in the save at all. */
+    val saveable: Boolean get() = hasMatch || usingEstimate
 }
 
 /** Voice/text quick-log state. */
@@ -52,12 +70,18 @@ data class VoiceLogState(
     val saved: Boolean = false,
     val error: String? = null,
     val microphoneAvailable: Boolean = true,
+    /** True when optional AI is configured for text, so the hint line can say so. */
+    val aiAvailable: Boolean = false,
+    /** True when the last parse actually used the model rather than the parser. */
+    val aiUsed: Boolean = false,
+    /** A quiet one-liner about a fallback — never an error. */
+    val notice: String? = null,
 ) {
     val readyToSave: Boolean
-        get() = mentions.any { it.include && it.hasMatch }
+        get() = mentions.any { it.include && it.saveable }
 
     val totalCalories: Double
-        get() = mentions.filter { it.include && it.hasMatch }.sumOf { it.calories }
+        get() = mentions.filter { it.include && it.saveable }.sumOf { it.calories }
 }
 
 /**
@@ -76,6 +100,8 @@ class VoiceLogViewModel @Inject constructor(
     private val searchRepository: FoodSearchRepository,
     private val diaryRepository: DiaryRepository,
     private val clock: AppClock,
+    private val aiService: AiService,
+    private val aiSettings: AiSettingsRepository,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -89,6 +115,13 @@ class VoiceLogViewModel @Inject constructor(
         ),
     )
     val state: StateFlow<VoiceLogState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val available = runCatching { aiSettings.textAvailable() }.getOrDefault(false)
+            _state.update { it.copy(aiAvailable = available) }
+        }
+    }
 
     fun setInput(text: String) {
         _state.update { it.copy(input = text, error = null) }
@@ -109,8 +142,12 @@ class VoiceLogViewModel @Inject constructor(
     }
 
     /**
-     * Parses the current input and resolves each mention against the offline
-     * index. Runs automatically on every accepted utterance.
+     * Parses the current input.
+     *
+     * Tries the optional AI path first; on any failure (off, timeout, unreadable
+     * answer) it falls back to [VoiceFoodParser] — which is the exact Phase 3
+     * behaviour, byte for byte. The two paths converge on [ResolvedMention], so
+     * the screen has one renderer and the offline path cannot bit-rot.
      */
     fun parse() {
         val text = _state.value.input
@@ -118,47 +155,100 @@ class VoiceLogViewModel @Inject constructor(
             _state.update { it.copy(mentions = emptyList()) }
             return
         }
-        val mentions = VoiceFoodParser.parse(text)
-        if (mentions.isEmpty()) {
-            _state.update {
-                it.copy(mentions = emptyList(), error = "Nothing recognisable in that")
-            }
-            return
-        }
-        _state.update { it.copy(resolving = true, error = null) }
+        _state.update { it.copy(resolving = true, error = null, notice = null) }
         viewModelScope.launch {
-            val resolved = mentions.map { mention ->
-                val hits = runCatching {
-                    searchRepository.searchLocal(mention.query, limit = 5)
-                }.getOrDefault(emptyList()).map { it.food }
+            val result = runCatching { aiService.analyzeText(text) }
+                .getOrElse { AiService.FoodLogResult.Fallback(VoiceFoodParser.parse(text), null) }
 
-                val best = hits.firstOrNull()
-                val grams = mention.grams
-                    ?: best?.let { food ->
-                        val unit = mention.unit
-                        if (unit != null) {
-                            // Resolve through the food's own serving metadata so
-                            // "2 slices" uses that bread's slice weight.
-                            UnitConverter.toGrams(
-                                amount = mention.quantity ?: 1.0,
-                                unit = unit,
-                                serving = food.servingInfo,
-                            ).grams.takeIf { g -> g.isFinite() && g > 0.0 }
-                                ?: food.servingGrams * (mention.quantity ?: 1.0)
-                        } else {
-                            food.servingGrams * (mention.quantity ?: 1.0)
-                        }
+            when (result) {
+                is AiService.FoodLogResult.Ai -> {
+                    val resolved = result.analysis.items.map { item ->
+                        ResolvedMention(
+                            mention = ParsedFoodMention(
+                                rawText = item.draft.query,
+                                query = item.draft.query,
+                                quantity = item.grams,
+                                unit = null,
+                                mealHint = item.draft.mealHint,
+                                startIndex = 0,
+                                endIndex = 0,
+                                grams = item.grams,
+                            ),
+                            candidates = item.candidates,
+                            selectedIndex = item.selectedIndex,
+                            grams = item.grams,
+                            estimate = item.estimate,
+                        )
                     }
-                    ?: (mention.quantity ?: 1.0) * 100.0
-
-                ResolvedMention(
-                    mention = mention,
-                    candidates = hits,
-                    grams = grams.coerceAtLeast(1.0),
-                )
+                    _state.update {
+                        it.copy(
+                            mentions = resolved,
+                            resolving = false,
+                            aiUsed = resolved.isNotEmpty(),
+                            notice = result.analysis.notice,
+                            error = if (resolved.isEmpty()) "Nothing recognisable in that" else null,
+                        )
+                    }
+                }
+                is AiService.FoodLogResult.Fallback -> {
+                    if (result.mentions.isEmpty()) {
+                        _state.update {
+                            it.copy(
+                                mentions = emptyList(),
+                                resolving = false,
+                                aiUsed = false,
+                                notice = null,
+                                error = "Nothing recognisable in that",
+                            )
+                        }
+                        return@launch
+                    }
+                    val resolved = resolveDeterministically(result.mentions)
+                    _state.update {
+                        it.copy(
+                            mentions = resolved,
+                            resolving = false,
+                            aiUsed = false,
+                            notice = result.notice,
+                        )
+                    }
+                }
             }
-            _state.update { it.copy(mentions = resolved, resolving = false) }
         }
+    }
+
+    /** The deterministic match pipeline, unchanged from Phase 3. */
+    private suspend fun resolveDeterministically(
+        mentions: List<ParsedFoodMention>,
+    ): List<ResolvedMention> = mentions.map { mention ->
+        val hits = runCatching {
+            searchRepository.searchLocal(mention.query, limit = 5)
+        }.getOrDefault(emptyList()).map { it.food }
+
+        val best = hits.firstOrNull()
+        val grams = mention.grams
+            ?: best?.let { food ->
+                val unit = mention.unit
+                if (unit != null) {
+                    // Resolve through the food's own serving metadata so
+                    // "2 slices" uses that bread's slice weight.
+                    UnitConverter.toGrams(
+                        amount = mention.quantity ?: 1.0,
+                        unit = unit,
+                        serving = food.servingInfo,
+                    ).grams.takeIf { g -> g.isFinite() && g > 0.0 }
+                        ?: food.servingGrams * (mention.quantity ?: 1.0)
+                } else {
+                    food.servingGrams * (mention.quantity ?: 1.0)
+                }
+            }
+            ?: (mention.quantity ?: 1.0) * 100.0
+
+        ResolvedMention(
+            mention = mention,
+            candidates = hits,
+            grams = grams.coerceAtLeast(1.0),
+        )
     }
 
     fun toggleInclude(index: Int) = updateMention(index) { it.copy(include = !it.include) }
@@ -194,33 +284,26 @@ class VoiceLogViewModel @Inject constructor(
         }
     }
 
-    /** Persists every included mention whose match has calories. */
+    /** Persists every included mention that resolved to a food or an estimate. */
     fun log() {
         val current = _state.value
         if (!current.readyToSave || current.saving) return
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             runCatching {
-                current.mentions.filter { it.include && it.hasMatch }.forEach { resolved ->
-                    val food = resolved.selected ?: return@forEach
-                    val portion = Portion(
-                        quantity = resolved.grams,
-                        unit = FoodUnit.GRAM,
-                        grams = resolved.grams,
-                        servings = if (food.servingGrams > 0) resolved.grams / food.servingGrams else 1.0,
-                        unitLabel = "g",
-                    )
-                    diaryRepository.logFood(
+                val timestamp = timestampFor(
+                    date = current.date,
+                    hour = clock.hourOfDay(),
+                    minute = clock.minuteOfHour(),
+                    zone = clock.zone(),
+                )
+                current.mentions.filter { it.include && it.saveable }.forEach { resolved ->
+                    AiDiaryWriter.log(
+                        diaryRepository = diaryRepository,
+                        item = resolved.toReviewItem(),
                         date = current.date,
                         meal = current.meal,
-                        portion = portion,
-                        food = food,
-                        timestamp = timestampFor(
-                            date = current.date,
-                            hour = clock.hourOfDay(),
-                            minute = clock.minuteOfHour(),
-                            zone = clock.zone(),
-                        ),
+                        timestamp = timestamp,
                     )
                 }
             }.onSuccess {
@@ -233,3 +316,23 @@ class VoiceLogViewModel @Inject constructor(
         }
     }
 }
+
+/**
+ * Adapts a resolved voice mention to the shared review-item shape.
+ *
+ * This is what lets one writer ([AiDiaryWriter]) serve the voice, photo and text
+ * flows: the three inputs differ, the write does not.
+ */
+internal fun ResolvedMention.toReviewItem(): com.voidstack.fitness.ai.AiReviewItem =
+    com.voidstack.fitness.ai.AiReviewItem(
+        draft = com.voidstack.fitness.domain.ai.AiFoodDraft(
+            query = mention.query,
+            grams = grams,
+            mealHint = mention.mealHint,
+        ),
+        candidates = candidates,
+        selectedIndex = selectedIndex,
+        include = include,
+        grams = grams,
+        estimate = estimate,
+    )

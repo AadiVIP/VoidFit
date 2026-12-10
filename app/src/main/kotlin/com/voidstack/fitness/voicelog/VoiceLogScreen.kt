@@ -196,6 +196,23 @@ fun VoiceLogScreen(
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
 
+            state.notice?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (state.aiAvailable) {
+                Text(
+                    if (state.aiUsed) "Parsed with optional AI — every row still matched locally."
+                    else "Optional AI is on. If it cannot help, the offline parser takes over.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             if (state.resolving) {
                 Text("Matching against your food database…", style = MaterialTheme.typography.bodySmall)
             }
@@ -268,11 +285,17 @@ private fun MentionCard(
             }
 
             if (mention.candidates.isEmpty()) {
-                Text(
-                    "No local match. Search for it instead.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
+                if (mention.usingEstimate) {
+                    com.voidstack.fitness.ai.EstimatedBadge(
+                        kcalPer100g = mention.estimate?.caloriesKcal ?: 0.0,
+                    )
+                } else {
+                    Text(
+                        "No local match. Search for it instead.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     mention.candidates.take(3).forEachIndexed { candidateIndex, food ->
@@ -289,6 +312,9 @@ private fun MentionCard(
                         )
                     }
                 }
+            }
+
+            if (mention.saveable) {
                 OutlinedTextField(
                     value = formatNumber(mention.grams, 0),
                     onValueChange = { input -> input.toDoubleOrNull()?.let(onGrams) },

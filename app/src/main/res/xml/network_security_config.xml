@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Cleartext is denied by default: every hosted AI provider is HTTPS.
+
+    The exception is the "Local Ollama / Custom" preset, which points at a
+    loopback or emulator address where TLS is not available. Those three hosts
+    are the only ones where plain HTTP is allowed, so a user cannot accidentally
+    paste a hosted http:// endpoint and leak a key over the wire.
+
+    A user who runs Ollama on a LAN box should put it behind an HTTPS reverse
+    proxy (or use a VPN/tunnel), and point the base URL at that.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

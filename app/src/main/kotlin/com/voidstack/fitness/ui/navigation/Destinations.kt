@@ -109,6 +109,11 @@ object Routes {
     const val BACKUP = "backup"
     const val HEALTH_CONNECT = "health-connect"
 
+    /** Optional BYOK AI. */
+    const val AI_SETTINGS = "ai-settings"
+    const val COACH = "coach"
+    const val MEAL_PHOTO = "scan/meal"
+
     fun search(meal: String, date: String, mode: String = SearchMode.FOOD.name): String =
         "search?meal=$meal&date=$date&mode=$mode"
 

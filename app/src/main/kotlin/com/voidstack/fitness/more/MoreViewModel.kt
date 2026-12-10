@@ -34,6 +34,11 @@ data class MoreState(
     val mealTargets: List<MealTarget> = emptyList(),
     val today: LocalDate,
     val message: String? = null,
+    /** Optional AI summary for the row subtitle — never contains the key. */
+    val aiEnabled: Boolean = false,
+    val aiTextReady: Boolean = false,
+    val aiVisionReady: Boolean = false,
+    val aiProviderLabel: String = "Not configured",
 )
 
 /**
@@ -51,17 +56,25 @@ class MoreViewModel @Inject constructor(
     private val preferences: SettingsPreferences,
     private val profileDao: ProfileDao,
     private val clock: AppClock,
+    private val aiSettings: com.voidstack.fitness.ai.AiSettingsRepository,
 ) : ViewModel() {
 
     private val feed = MutableStateFlow(0)
 
+    /** Preferences plus the AI summary, merged so [combine] stays at five flows. */
+    private val uiPreferences = combine(
+        preferences.preferences,
+        aiSettings.config,
+    ) { prefs, ai -> prefs to ai }
+
     val state: StateFlow<MoreState> = combine(
         goalsProvider.settings,
         goalsProvider.targets(clock.today()),
-        preferences.preferences,
+        uiPreferences,
         goalsProvider.mealTargets,
         feed,
-    ) { settings, targets, prefs, meals, _ ->
+    ) { settings, targets, merged, meals, _ ->
+        val (prefs, ai) = merged
         MoreState(
             loaded = true,
             settings = settings,
@@ -69,6 +82,15 @@ class MoreViewModel @Inject constructor(
             weekdayMultipliers = prefs.weekdayMultipliers,
             mealTargets = meals,
             today = clock.today(),
+            aiEnabled = ai.enabled,
+            aiTextReady = ai.textReady,
+            aiVisionReady = ai.visionReady,
+            aiProviderLabel = when {
+                !ai.enabled -> "Off"
+                !ai.textReady -> "Incomplete setup"
+                ai.preset != null -> ai.preset!!.label.split(" (").first()
+                else -> "Custom provider"
+            },
         )
     }.stateIn(
         scope = viewModelScope,

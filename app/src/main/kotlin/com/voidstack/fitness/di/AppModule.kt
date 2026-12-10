@@ -1,15 +1,23 @@
 package com.voidstack.fitness.di
 
 import android.content.Context
+import com.voidstack.fitness.ai.AiFoodResolver
+import com.voidstack.fitness.ai.AiService
+import com.voidstack.fitness.ai.AiSettingsRepository
+import com.voidstack.fitness.ai.AndroidKeystoreSecretStore
+import com.voidstack.fitness.ai.CoachLibrary
+import com.voidstack.fitness.ai.SecureKeyStore
 import com.voidstack.fitness.catalog.CatalogRepository
 import com.voidstack.fitness.data.AppClock
 import com.voidstack.fitness.data.DataStorePreferences
 import com.voidstack.fitness.data.SettingsPreferences
 import com.voidstack.fitness.data.SystemAppClock
 import com.voidstack.fitness.data.UserSettingsRepository
+import com.voidstack.fitness.data.ai.OpenAiCompatibleAiProvider
 import com.voidstack.fitness.data.off.OffRepository
 import com.voidstack.fitness.data.off.OpenFoodFactsClient
 import com.voidstack.fitness.data.search.FoodSearchRepository
+import com.voidstack.fitness.domain.ai.AiProvider
 import com.voidstack.fitness.database.DatabaseProvider
 import com.voidstack.fitness.database.VoidFitDatabase
 import com.voidstack.fitness.database.dao.BackupDao
@@ -233,4 +241,63 @@ object AppModule {
         recipeDao: RecipeDao,
         clock: AppClock,
     ): GroceryListRepository = GroceryListRepository(recipeDao, clock)
+
+    // ------------------------------------------------------------------- AI
+
+    /**
+     * One shared provider for the whole process.
+     *
+     * It owns an OkHttp-backed client, so creating one per call would leak a
+     * connection pool per request. Nothing in it is stateful, and it is built
+     * lazily by Hilt on first use — a user who never enables AI never pays for
+     * the client.
+     */
+    @Provides
+    @Singleton
+    fun provideAiProvider(): AiProvider = OpenAiCompatibleAiProvider()
+
+    @Provides
+    @Singleton
+    fun provideSecureKeyStore(@ApplicationContext context: Context): SecureKeyStore =
+        AndroidKeystoreSecretStore(context)
+
+    @Provides
+    @Singleton
+    fun provideAiSettingsRepository(
+        preferences: SettingsPreferences,
+        secureStore: SecureKeyStore,
+    ): AiSettingsRepository = AiSettingsRepository(preferences, secureStore)
+
+    @Provides
+    @Singleton
+    fun provideAiFoodResolver(searchRepository: FoodSearchRepository): AiFoodResolver =
+        AiFoodResolver(searchRepository)
+
+    @Provides
+    @Singleton
+    fun provideAiService(
+        settings: AiSettingsRepository,
+        provider: AiProvider,
+        resolver: AiFoodResolver,
+    ): AiService = AiService(settings, provider, resolver)
+
+    @Provides
+    @Singleton
+    fun provideCoachLibrary(
+        diaryRepository: DiaryRepository,
+        trackingRepository: TrackingRepository,
+        goalsProvider: GoalsProvider,
+        fastingRepository: FastingRepository,
+        settingsRepository: UserSettingsRepository,
+        aiSettings: AiSettingsRepository,
+        clock: AppClock,
+    ): CoachLibrary = CoachLibrary(
+        diaryRepository = diaryRepository,
+        trackingRepository = trackingRepository,
+        goalsProvider = goalsProvider,
+        fastingRepository = fastingRepository,
+        settingsRepository = settingsRepository,
+        aiSettings = aiSettings,
+        clock = clock,
+    )
 }

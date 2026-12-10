@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 11 and below backup rules.
+
+    The database is included. The shared-preference directory is included too so
+    DataStore lives on, but the Keystore ciphertext blob is excluded: restoring it
+    from another device would produce a blob that cannot be decrypted, and the
+    user is better served by simply re-entering the key.
+-->
 <full-backup-content>
-    <!-- User data lives in Room + DataStore. API keys are Keystore-encrypted. -->
     <include domain="database" path="." />
     <include domain="sharedpref" path="." />
     <exclude domain="sharedpref" path="voidfit_secure.xml" />

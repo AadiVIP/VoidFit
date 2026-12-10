@@ -69,6 +69,10 @@ class FakeSettingsPreferences(
     override suspend fun setHealthConnect(settings: HealthConnectSettings) {
         state.update { it.copy(healthConnect = settings) }
     }
+
+    override suspend fun setAi(config: com.voidstack.fitness.domain.ai.AiConfig) {
+        state.update { it.copy(ai = config) }
+    }
 }
 
 /** Epoch millis at local start of day, for diary timestamp assertions. */

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MonitorWeight
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
@@ -66,6 +67,9 @@ fun QuickAddSheet(
     onLogWeight: () -> Unit,
     onLogExercise: () -> Unit = {},
     onStartFasting: () -> Unit = {},
+    /** True only when optional vision AI is configured; the row is hidden otherwise. */
+    showMealPhoto: Boolean = false,
+    onScanMeal: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -84,18 +88,21 @@ fun QuickAddSheet(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
 
-            val actions = listOf(
-                QuickAction("Search food", "Offline database + Open Food Facts", Icons.Filled.Search, onSearch),
-                QuickAction("Scan barcode", "Point at a package", Icons.Filled.CameraAlt, onScanBarcode),
-                QuickAction("Scan nutrition label", "Reads the table on-device", Icons.Filled.DocumentScanner, onScanLabel),
-                QuickAction("Describe a meal", "Voice or text, e.g. \"2 eggs and toast\"", Icons.Filled.Mic, onVoice),
-                QuickAction("Quick add calories", "Just the number from the menu", Icons.Filled.Tune, onQuickCalories),
-                QuickAction("Quick add macros", "Protein, carbs and fat in grams", Icons.AutoMirrored.Filled.ArrowForward, onQuickMacros),
-                QuickAction("Add water", "+250 ml", Icons.Filled.LocalDrink, onAddWater),
-                QuickAction("Log weight", "Update the trend", Icons.Filled.MonitorWeight, onLogWeight),
-                QuickAction("Log exercise", "Cardio, strength or steps", Icons.Filled.DirectionsRun, onLogExercise),
-                QuickAction("Start a fast", "14:10, 16:8, 18:6 or custom", Icons.Filled.Timer, onStartFasting),
-            )
+            val actions = buildList {
+                add(QuickAction("Search food", "Offline database + Open Food Facts", Icons.Filled.Search, onSearch))
+                add(QuickAction("Scan barcode", "Point at a package", Icons.Filled.CameraAlt, onScanBarcode))
+                add(QuickAction("Scan nutrition label", "Reads the table on-device", Icons.Filled.DocumentScanner, onScanLabel))
+                if (showMealPhoto) {
+                    add(QuickAction("Scan a meal photo", "Optional AI — you review before saving", Icons.Filled.Restaurant, onScanMeal))
+                }
+                add(QuickAction("Describe a meal", "Voice or text, e.g. \"2 eggs and toast\"", Icons.Filled.Mic, onVoice))
+                add(QuickAction("Quick add calories", "Just the number from the menu", Icons.Filled.Tune, onQuickCalories))
+                add(QuickAction("Quick add macros", "Protein, carbs and fat in grams", Icons.AutoMirrored.Filled.ArrowForward, onQuickMacros))
+                add(QuickAction("Add water", "+250 ml", Icons.Filled.LocalDrink, onAddWater))
+                add(QuickAction("Log weight", "Update the trend", Icons.Filled.MonitorWeight, onLogWeight))
+                add(QuickAction("Log exercise", "Cardio, strength or steps", Icons.Filled.DirectionsRun, onLogExercise))
+                add(QuickAction("Start a fast", "14:10, 16:8, 18:6 or custom", Icons.Filled.Timer, onStartFasting))
+            }
 
             actions.forEachIndexed { index, action ->
                 ListItem(

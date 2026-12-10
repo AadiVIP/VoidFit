@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -98,83 +99,91 @@ fun DiaryScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        DateBar(
-            date = state.date,
-            isToday = state.isToday,
-            onPrevious = viewModel::previousDay,
-            onNext = viewModel::nextDay,
-            onToday = viewModel::today,
-            onPickDate = { showDatePicker = true },
-        )
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            DateBar(
+                date = state.date,
+                isToday = state.isToday,
+                onPrevious = viewModel::previousDay,
+                onNext = viewModel::nextDay,
+                onToday = viewModel::today,
+                onPickDate = { showDatePicker = true },
+            )
 
-        state.day?.let { day ->
-            DaySummaryStrip(day.consumedKcal, day.remainingKcal, state.date) {
-                onOpenDayGoals(state.date.toString())
+            state.day?.let { day ->
+                DaySummaryStrip(day.consumedKcal, day.remainingKcal, state.date) {
+                    onOpenDayGoals(state.date.toString())
+                }
             }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            androidx.compose.material3.OutlinedButton(
-                onClick = onCopyDay,
-                modifier = Modifier.weight(1f),
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Copy day")
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onCopyDay,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        Icons.Filled.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy day")
+                }
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { viewModel.copyDayToTomorrow() },
+                    modifier = Modifier.weight(1f),
+                ) { Text("→ Tomorrow") }
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { onOpenExercise(state.date.toString()) },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        Icons.Filled.DirectionsRun,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Exercise")
+                }
             }
-            androidx.compose.material3.OutlinedButton(
-                onClick = { viewModel.copyDayToTomorrow() },
-                modifier = Modifier.weight(1f),
-            ) { Text("→ Tomorrow") }
-            androidx.compose.material3.OutlinedButton(
-                onClick = { onOpenExercise(state.date.toString()) },
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Filled.DirectionsRun, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Exercise")
-            }
-        }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val meals = state.day?.meals ?: DEFAULT_MEALS.map { name ->
-                DiaryMealSection(
-                    name = name,
-                    entries = emptyList(),
-                    summary = com.voidstack.fitness.domain.calc.MealSummary(
-                        mealName = name,
-                        nutrients = com.voidstack.fitness.domain.model.Nutrients.EMPTY,
-                        target = null,
-                        entryCount = 0,
-                    ),
-                    caloriesTarget = 0.0,
-                )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val meals = state.day?.meals ?: DEFAULT_MEALS.map { name ->
+                    DiaryMealSection(
+                        name = name,
+                        entries = emptyList(),
+                        summary = com.voidstack.fitness.domain.calc.MealSummary(
+                            mealName = name,
+                            nutrients = com.voidstack.fitness.domain.model.Nutrients.EMPTY,
+                            target = null,
+                            entryCount = 0,
+                        ),
+                        caloriesTarget = 0.0,
+                    )
+                }
+                items(meals, key = { it.name }) { section ->
+                    MealCard(
+                        section = section,
+                        onAddFood = { onAddFood(section.name, state.date.toString()) },
+                        onQuickAdd = { onQuickAdd(section.name, state.date.toString()) },
+                        onScan = { onScanBarcode(section.name, state.date.toString()) },
+                        onDeleteEntry = viewModel::deleteEntry,
+                        onRetime = viewModel::retimeEntry,
+                        onMove = viewModel::moveEntry,
+                        onClearMeal = { viewModel.clearMeal(section.name) },
+                    )
+                }
+                item { Spacer(Modifier.height(80.dp)) }
             }
-            items(meals, key = { it.name }) { section ->
-                MealCard(
-                    section = section,
-                    onAddFood = { onAddFood(section.name, state.date.toString()) },
-                    onQuickAdd = { onQuickAdd(section.name, state.date.toString()) },
-                    onScan = { onScanBarcode(section.name, state.date.toString()) },
-                    onDeleteEntry = viewModel::deleteEntry,
-                    onRetime = viewModel::retimeEntry,
-                    onMove = viewModel::moveEntry,
-                    onClearMeal = { viewModel.clearMeal(section.name) },
-                )
-            }
-            item { Spacer(Modifier.height(80.dp)) }
         }
     }
-
-    androidx.compose.material3.Scaffold(snackbarHost = { SnackbarHost(snackbar) }) {}
 
     if (showDatePicker) {
         val pickerState = rememberDatePickerState(

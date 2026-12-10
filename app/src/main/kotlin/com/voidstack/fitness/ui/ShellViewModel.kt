@@ -7,8 +7,11 @@ import com.voidstack.fitness.goals.DEFAULT_MEALS
 import com.voidstack.fitness.tracking.TrackingRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
@@ -37,10 +40,27 @@ data class ShellState(
 class ShellViewModel @Inject constructor(
     private val trackingRepository: TrackingRepository,
     private val clock: AppClock,
+    private val aiSettings: com.voidstack.fitness.ai.AiSettingsRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ShellState())
     val state: StateFlow<ShellState> = _state.asStateFlow()
+
+    /**
+     * True when the meal-photo entry point should exist at all.
+     *
+     * Observed rather than read once so toggling AI in Settings updates the sheet
+     * without a restart. The row is *hidden*, never disabled-and-teasing: an
+     * unconfigured feature that shows up greyed out is just an advert.
+     */
+    val visionReady: StateFlow<Boolean> =
+        aiSettings.config
+            .map { it.visionReady }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = false,
+            )
 
     fun today(): LocalDate = clock.today()
 

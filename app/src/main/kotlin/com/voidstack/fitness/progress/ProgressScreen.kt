@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -85,6 +86,7 @@ fun ProgressScreen(
     onOpenMeasurements: () -> Unit = {},
     onOpenPhotos: () -> Unit = {},
     onOpenFasting: () -> Unit = {},
+    onOpenCoach: () -> Unit = {},
     viewModel: ProgressViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -162,8 +164,34 @@ fun ProgressScreen(
             }
 
             if (state.insights.isNotEmpty()) {
-                item { Text("Coach", style = MaterialTheme.typography.titleMedium) }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Coach",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        androidx.compose.material3.TextButton(onClick = onOpenCoach) {
+                            Text("Ask")
+                        }
+                    }
+                }
                 items(state.insights, key = { it.id }) { InsightCard(it) }
+            } else if (state.loaded) {
+                item {
+                    androidx.compose.material3.OutlinedCard(
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenCoach),
+                    ) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("Ask the coach", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "See a 14-day digest of your logs. Works without AI.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
 
             item {

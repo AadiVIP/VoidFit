@@ -1,11 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 12+ backup/transfer rules.
+
+    Only the Room database is carried. The preference files and the Keystore
+    ciphertext blob are deliberately left out: a restored blob is encrypted with a
+    key that lives in the *other* device's keystore, so it would be permanently
+    undecryptable — and a key that silently vanishes is friendlier than an
+    unopenable file plus a first-launch failure. The user re-enters the key.
+-->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="database" path="." />
-        <exclude domain="sharedpref" path="voidfit_secure.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="." />
-        <exclude domain="sharedpref" path="voidfit_secure.xml" />
     </device-transfer>
 </data-extraction-rules>
