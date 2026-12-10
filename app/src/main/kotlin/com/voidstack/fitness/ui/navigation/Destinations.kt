@@ -107,6 +107,7 @@ object Routes {
     const val MEASUREMENTS = "measurements"
     const val PHOTOS = "photos"
     const val BACKUP = "backup"
+    const val HEALTH_CONNECT = "health-connect"
 
     fun search(meal: String, date: String, mode: String = SearchMode.FOOD.name): String =
         "search?meal=$meal&date=$date&mode=$mode"

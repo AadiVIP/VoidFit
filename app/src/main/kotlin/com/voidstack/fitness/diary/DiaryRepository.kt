@@ -41,6 +41,7 @@ data class DiaryDayData(
 class DiaryRepository(
     private val diaryDao: DiaryDao,
     private val foodLogListener: FoodLogListener = FoodLogListener.NONE,
+    private val writeHook: com.voidstack.fitness.healthconnect.HealthConnectWriteHook? = null,
 ) {
 
     // ------------------------------------------------------------- reading
@@ -184,6 +185,7 @@ class DiaryRepository(
         )
         diaryDao.upsert(DiaryMapper.toEntity(entry))
         foodLogListener.onFoodLogged(now)
+        writeHook?.diaryChanged(listOf(entry.id))
         return entry
     }
 
@@ -224,6 +226,7 @@ class DiaryRepository(
         }
         diaryDao.insertAll(entries.map(DiaryMapper::toEntity))
         foodLogListener.onFoodLogged(now)
+        writeHook?.diaryChanged(entries.map { it.id })
         return entries
     }
 
@@ -260,6 +263,7 @@ class DiaryRepository(
         )
         diaryDao.upsert(DiaryMapper.toEntity(entry))
         foodLogListener.onFoodLogged(now)
+        writeHook?.diaryChanged(listOf(entry.id))
         return entry
     }
 
@@ -269,6 +273,7 @@ class DiaryRepository(
         diaryDao.upsert(
             DiaryMapper.toEntity(entry.copy(updatedAt = now, createdAt = existing.createdAt)),
         )
+        writeHook?.diaryChanged(listOf(entry.id))
         return true
     }
 
@@ -280,6 +285,7 @@ class DiaryRepository(
     ): Boolean {
         val existing = diaryDao.findById(entryId) ?: return false
         diaryDao.upsert(existing.copy(timestamp = newTimestamp, updatedAt = now))
+        writeHook?.diaryChanged(listOf(entryId))
         return true
     }
 
@@ -293,11 +299,13 @@ class DiaryRepository(
         val position = com.voidstack.fitness.goals.DEFAULT_MEALS.indexOf(newMeal)
             .let { if (it < 0) 99 else it }
         diaryDao.upsert(existing.copy(meal = newMeal, mealPosition = position, updatedAt = now))
+        writeHook?.diaryChanged(listOf(entryId))
         return true
     }
 
     suspend fun deleteEntry(entryId: String) {
         diaryDao.deleteById(entryId)
+        writeHook?.diaryDeleted(listOf(entryId))
     }
 
     /**
@@ -310,6 +318,7 @@ class DiaryRepository(
     suspend fun restoreEntries(entries: List<DiaryEntryModel>) {
         if (entries.isEmpty()) return
         diaryDao.upsertAll(entries.map(DiaryMapper::toEntity))
+        writeHook?.diaryChanged(entries.map { it.id })
     }
 
     // --------------------------------------------------------------- copy
@@ -322,6 +331,7 @@ class DiaryRepository(
         val sourceCount = diaryDao.countFor(fromDay)
         if (sourceCount == 0) return 0
         diaryDao.copyDay(fromDay, toDay) { Ids.newId() }
+        writeHook?.diaryChanged(diaryDao.entriesForDay(toDay).map { it.id })
         return sourceCount
     }
 
@@ -332,6 +342,7 @@ class DiaryRepository(
         val count = diaryDao.entriesForDay(fromDay).count { it.meal == meal }
         if (count == 0) return 0
         diaryDao.copyMeal(fromDay, toDay, meal) { Ids.newId() }
+        writeHook?.diaryChanged(diaryDao.entriesForDay(toDay).map { it.id })
         return count
     }
 
@@ -379,17 +390,24 @@ class DiaryRepository(
             )
         }
         diaryDao.insertAll(entities)
+        writeHook?.diaryChanged(entities.map { it.id })
         return entities.size
     }
 
     /** Deletes a whole meal section for a date. */
     suspend fun clearMeal(date: LocalDate, meal: String) {
-        diaryDao.deleteForMeal(date.toEpochDays().toLong(), meal)
+        val day = date.toEpochDays().toLong()
+        val removed = diaryDao.entriesForDay(day).filter { it.meal == meal }.map { it.id }
+        diaryDao.deleteForMeal(day, meal)
+        writeHook?.diaryDeleted(removed)
     }
 
     /** Deletes an entire day's entries. */
     suspend fun clearDay(date: LocalDate) {
-        diaryDao.deleteForDay(date.toEpochDays().toLong())
+        val day = date.toEpochDays().toLong()
+        val removed = diaryDao.entriesForDay(day).map { it.id }
+        diaryDao.deleteForDay(day)
+        writeHook?.diaryDeleted(removed)
     }
 
     companion object {

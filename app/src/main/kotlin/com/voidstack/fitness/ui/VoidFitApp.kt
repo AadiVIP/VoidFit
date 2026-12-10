@@ -35,6 +35,7 @@ import com.voidstack.fitness.diary.CopyDayScreen
 import com.voidstack.fitness.diary.DayGoalsScreen
 import com.voidstack.fitness.diary.DiaryScreen
 import com.voidstack.fitness.food.FoodDetailScreen
+import com.voidstack.fitness.healthconnect.HealthConnectSyncScreen
 import com.voidstack.fitness.more.MoreScreen
 import com.voidstack.fitness.plans.PlansScreen
 import com.voidstack.fitness.backup.BackupScreen
@@ -265,7 +266,12 @@ private fun AppNavHost(
                 onOpenPhotos = { navController.navigate(Routes.PHOTOS) },
                 onOpenFasting = { navController.navigate(Routes.FASTING) },
                 onOpenBackup = { navController.navigate(Routes.BACKUP) },
+                onOpenHealthConnect = { navController.navigate(Routes.HEALTH_CONNECT) },
             )
+        }
+
+        composable(Routes.HEALTH_CONNECT) {
+            HealthConnectSyncScreen(onBack = { navController.popBackStack() })
         }
 
         composable(

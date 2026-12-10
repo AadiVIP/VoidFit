@@ -2,6 +2,7 @@ package com.voidstack.fitness.testing
 
 import com.voidstack.fitness.data.AppClock
 import com.voidstack.fitness.data.AppPreferences
+import com.voidstack.fitness.data.HealthConnectSettings
 import com.voidstack.fitness.data.SettingsPreferences
 import com.voidstack.fitness.database.mapper.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -63,6 +64,10 @@ class FakeSettingsPreferences(
 
     override suspend fun setStarterRecipesSeeded(seeded: Boolean) {
         state.update { it.copy(starterRecipesSeeded = seeded) }
+    }
+
+    override suspend fun setHealthConnect(settings: HealthConnectSettings) {
+        state.update { it.copy(healthConnect = settings) }
     }
 }
 

@@ -26,6 +26,7 @@ import kotlinx.datetime.LocalDate
 class TrackingRepository(
     private val trackingDao: TrackingDao,
     private val diaryDao: DiaryDao,
+    private val writeHook: com.voidstack.fitness.healthconnect.HealthConnectWriteHook? = null,
 ) {
 
     // --------------------------------------------------------------- water
@@ -46,10 +47,11 @@ class TrackingRepository(
         now: Long = System.currentTimeMillis(),
     ): Boolean {
         if (amountMl <= 0) return false
+        val id = Ids.newId()
         trackingDao.upsertWater(
             WaterLogMapper.toEntity(
                 WaterLogModel(
-                    id = Ids.newId(),
+                    id = id,
                     date = date,
                     timestamp = now,
                     amountMl = amountMl,
@@ -57,6 +59,7 @@ class TrackingRepository(
                 ),
             ),
         )
+        writeHook?.waterChanged(listOf(id))
         return true
     }
 
@@ -65,6 +68,7 @@ class TrackingRepository(
         val logs = trackingDao.waterLogsFor(date.toEpochDays().toLong())
         val last = logs.maxByOrNull { it.timestamp } ?: return false
         trackingDao.deleteWater(last.id)
+        writeHook?.waterDeleted(listOf(last.id))
         return true
     }
 
@@ -112,6 +116,7 @@ class TrackingRepository(
                 ),
             ),
         )
+        writeHook?.weightChanged(date.toEpochDays().toLong())
         return true
     }
 
@@ -120,7 +125,10 @@ class TrackingRepository(
         trackingDao.weightFor(date.toEpochDays().toLong())?.id
 
     suspend fun deleteWeight(date: LocalDate) {
-        trackingDao.deleteWeightForDay(date.toEpochDays().toLong())
+        val day = date.toEpochDays().toLong()
+        val existing = trackingDao.weightFor(day)
+        trackingDao.deleteWeightForDay(day)
+        writeHook?.weightDeleted(listOfNotNull(existing?.id))
     }
 
     // -------------------------------------------------------- measurements

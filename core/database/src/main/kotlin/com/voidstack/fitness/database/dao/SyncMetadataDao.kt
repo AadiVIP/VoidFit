@@ -43,5 +43,25 @@ interface SyncMetadataDao {
         /** Health Connect change token for incremental reads. */
         const val KEY_HEALTH_CHANGE_TOKEN = "health_connect_change_token"
         const val KEY_LAST_HEALTH_SYNC = "last_health_sync"
+
+        /** One delta token per imported record group (fitness / body). */
+        const val KEY_HC_TOKEN_FITNESS = "hc_token_fitness"
+        const val KEY_HC_TOKEN_BODY = "hc_token_body"
+        /**
+         * Signature of the record types a token was created for. When grants or
+         * granular toggles change, the token is discarded and a bounded lookback
+         * backfills the newly enabled types.
+         */
+        const val KEY_HC_TOKEN_FITNESS_TYPES = "hc_token_fitness_types"
+        const val KEY_HC_TOKEN_BODY_TYPES = "hc_token_body_types"
+        const val KEY_HC_LAST_SYNC = "hc_last_sync"
+        const val KEY_HC_LAST_PUSHED = "hc_last_pushed"
+        const val KEY_HC_LAST_IMPORTED = "hc_last_imported"
+        const val KEY_HC_LAST_DELETED = "hc_last_deleted"
+        const val KEY_HC_LAST_ERROR = "hc_last_error"
+        const val KEY_HC_LAST_SYNC_AT = "hc_last_sync_at"
+
+        /** Maps an external StepsRecord id to the local epoch day it fed. */
+        const val KEY_HC_STEP_RECORD_PREFIX = "hc_step_record_"
     }
 }

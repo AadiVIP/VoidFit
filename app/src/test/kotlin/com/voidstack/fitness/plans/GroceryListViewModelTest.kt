@@ -166,7 +166,12 @@ class GroceryListViewModelTest {
         assertThat(edited.items.first { it.id == added.id }.display).isEqualTo("500 g")
 
         viewModel.delete(edited.items.first { it.id == added.id })
-        val deleted = viewModel.state.first { state -> state.items.isEmpty() }
+        // The list empties on the repository flow while the confirmation is set
+        // by a separate coroutine; wait for both so the assertion cannot observe
+        // the previous "Item updated." message.
+        val deleted = viewModel.state.first { state ->
+            state.items.isEmpty() && state.message?.contains("Removed Coffee beans") == true
+        }
         assertThat(deleted.message).contains("Removed Coffee beans")
     }
 

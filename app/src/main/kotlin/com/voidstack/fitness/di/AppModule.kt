@@ -24,6 +24,10 @@ import com.voidstack.fitness.diary.DiaryRepository
 import com.voidstack.fitness.exercise.ExerciseRepository
 import com.voidstack.fitness.fasting.FastingRepository
 import com.voidstack.fitness.goals.GoalsProvider
+import com.voidstack.fitness.healthconnect.AndroidHealthConnectGateway
+import com.voidstack.fitness.healthconnect.HealthConnectGateway
+import com.voidstack.fitness.healthconnect.HealthConnectSyncManager
+import com.voidstack.fitness.healthconnect.HealthConnectWriteHook
 import com.voidstack.fitness.plans.GroceryListRepository
 import com.voidstack.fitness.plans.MealPlanRepository
 import com.voidstack.fitness.plans.StarterRecipeSeeder
@@ -131,10 +135,39 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideHealthConnectGateway(
+        @ApplicationContext context: Context,
+    ): HealthConnectGateway = AndroidHealthConnectGateway(context)
+
+    @Provides
+    @Singleton
+    fun provideHealthConnectSyncManager(
+        @ApplicationContext context: Context,
+        gateway: HealthConnectGateway,
+        preferences: SettingsPreferences,
+        diaryDao: DiaryDao,
+        trackingDao: TrackingDao,
+        profileDao: ProfileDao,
+        syncMetadataDao: SyncMetadataDao,
+        clock: AppClock,
+    ): HealthConnectSyncManager = HealthConnectSyncManager(
+        gateway = gateway,
+        preferences = preferences,
+        diaryDao = diaryDao,
+        trackingDao = trackingDao,
+        profileDao = profileDao,
+        syncMetadataDao = syncMetadataDao,
+        clock = clock,
+        selfPackage = context.packageName,
+    )
+
+    @Provides
+    @Singleton
     fun provideDiaryRepository(
         diaryDao: DiaryDao,
         fastingRepository: FastingRepository,
-    ): DiaryRepository = DiaryRepository(diaryDao, fastingRepository)
+        writeHook: HealthConnectWriteHook,
+    ): DiaryRepository = DiaryRepository(diaryDao, fastingRepository, writeHook)
 
     @Provides
     @Singleton
@@ -154,7 +187,8 @@ object AppModule {
     fun provideTrackingRepository(
         trackingDao: TrackingDao,
         diaryDao: DiaryDao,
-    ): TrackingRepository = TrackingRepository(trackingDao, diaryDao)
+        writeHook: HealthConnectWriteHook,
+    ): TrackingRepository = TrackingRepository(trackingDao, diaryDao, writeHook)
 
     @Provides
     @Singleton

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Timer
@@ -86,6 +87,7 @@ fun MoreScreen(
     onOpenPhotos: () -> Unit = {},
     onOpenFasting: () -> Unit = {},
     onOpenBackup: () -> Unit = {},
+    onOpenHealthConnect: () -> Unit = {},
     viewModel: MoreViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -229,6 +231,21 @@ fun MoreScreen(
             }
 
             item { SectionHeader("Data") }
+            item {
+                ListItem(
+                    headlineContent = { Text("Health Connect") },
+                    supportingContent = {
+                        Text("Sync meals, water, body metrics and workouts on this device")
+                    },
+                    leadingContent = {
+                        Icon(Icons.Filled.HealthAndSafety, contentDescription = null)
+                    },
+                    trailingContent = {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                    },
+                    modifier = Modifier.clickable(onClick = onOpenHealthConnect),
+                )
+            }
             item {
                 ListItem(
                     headlineContent = { Text("Backup & export") },

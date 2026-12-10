@@ -100,8 +100,15 @@ Food search, barcode scanning, label OCR, meal planning, grocery aggregation, fa
   - One-tap log-to-diary for a slot or a whole planned day, with a duplicate-log confirmation guard and the Phase 4 active-fast prompt firing through the normal diary listener
   - Grocery list aggregated from the active plan (including meal-prep serving scaling), normalised to g/kg, grouped by aisle, with check/uncheck and strikethrough, manual items, edit/delete, Clear Checked, and Rebuild from Meal Plan that preserves manual rows unless explicitly cleared
   - **648 passing unit tests** (307 domain + 126 database + 59 data + 156 app), plus 41 Python builder tests
-- [ ] **Phase 6 — Health Connect bidirectional sync**
-  - Deterministic `clientRecordId` writes, deduplicated reads, delta change-token sync via WorkManager, sync diagnostics
+- [x] **Phase 6 — Health Connect bidirectional sync**
+  - Full sync centre under More → Health Connect: SDK availability banner with Play Store/settings actions, a per-record-type permission matrix using `PermissionController.createRequestPermissionResultContract()`, and independent toggles for meals, water, body metrics, workout imports, steps, smart-scale weight and background sync
+  - Deterministic writes — each diary entry becomes its own `NutritionRecord` with the exact food name, meal type, calories, macros and every logged micronutrient; water, weight, body fat, profile height and calculated BMR map to their native record types, all with stable `clientRecordId`s, monotonic versions and a guaranteed 60-second interval
+  - Local deletes propagate to Health Connect by client record id when sync is enabled, while every write hook stays asynchronous so a Room edit can never fail or block on the platform
+  - Reads cover exercise sessions, active and total calories, daily steps and optional smart-scale weight/body-fat; VoidFit's own records are filtered by `dataOrigin`, active-calorie windows are attributed to the session they overlap most, total-calorie records that overlap a known window are skipped, and steps keep the strongest source per day instead of summing phone and watch
+  - Incremental sync stores one change token per group (`FITNESS`, `BODY`) plus a signature of the record types it covers; a changed grant or toggle triggers a bounded 30-day backfill, an expired token does the same, and `DeletionChange` removes the imported row (recomputing step totals when a contributing record disappears)
+  - WorkManager `HiltWorker` runs every 6 hours (1-hour flex, battery-not-low) only while the Background toggle is on, degrades to a foreground/manual sync when the background-read permission is missing, and is cancelled immediately when sync is switched off
+  - Health Connect rationale activity explains read scope, write scope and on-device privacy, wired to both `ACTION_SHOW_PERMISSIONS_RATIONALE` and the `VIEW_PERMISSION_USAGE` / `HEALTH_PERMISSIONS` activity alias
+  - **709 passing unit tests** (307 domain + 126 database + 59 data + 217 app), plus 41 Python builder tests
 - [ ] **Phase 7 — Optional BYOK AI layer & final polish**
   - Encrypted provider settings, OpenAI-compatible client, meal photo scan, AI voice parser, vision OCR fallback, AI coach chat, full lint + release build
 

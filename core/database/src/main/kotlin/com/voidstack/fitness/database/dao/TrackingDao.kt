@@ -33,6 +33,18 @@ interface TrackingDao {
     @Query("SELECT * FROM water_logs ORDER BY epoch_day ASC, timestamp ASC")
     suspend fun allWaterLogs(): List<WaterLogEntity>
 
+    @Query(
+        """
+        SELECT * FROM water_logs
+        WHERE epoch_day BETWEEN :fromDay AND :toDay
+        ORDER BY epoch_day ASC, timestamp ASC
+        """,
+    )
+    suspend fun waterLogsBetween(fromDay: Long, toDay: Long): List<WaterLogEntity>
+
+    @Query("SELECT * FROM water_logs WHERE id = :id LIMIT 1")
+    suspend fun waterById(id: String): WaterLogEntity?
+
     @Query("DELETE FROM water_logs WHERE id = :id")
     suspend fun deleteWater(id: String)
 
@@ -94,6 +106,10 @@ interface TrackingDao {
     @Query("SELECT * FROM exercise_logs ORDER BY epoch_day ASC, timestamp ASC")
     suspend fun allExerciseLogs(): List<ExerciseLogEntity>
 
+    /** Health Connect deduplication: one imported row per external record id. */
+    @Query("SELECT * FROM exercise_logs WHERE client_record_id = :clientRecordId LIMIT 1")
+    suspend fun exerciseByClientRecordId(clientRecordId: String): ExerciseLogEntity?
+
     @Query("DELETE FROM exercise_logs WHERE id = :id")
     suspend fun deleteExercise(id: String)
 
@@ -132,6 +148,9 @@ interface TrackingDao {
 
     @Query("SELECT * FROM weight_logs WHERE epoch_day = :epochDay")
     suspend fun weightFor(epochDay: Long): WeightLogEntity?
+
+    @Query("SELECT * FROM weight_logs WHERE client_record_id = :clientRecordId LIMIT 1")
+    suspend fun weightByClientRecordId(clientRecordId: String): WeightLogEntity?
 
     @Query("SELECT * FROM weight_logs ORDER BY epoch_day ASC")
     suspend fun allWeights(): List<WeightLogEntity>
