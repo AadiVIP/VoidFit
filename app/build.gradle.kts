@@ -1,4 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.File
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -8,6 +10,105 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
+
+// ---------------------------------------------------------------------------
+// Release signing — resolved from the environment or a gitignored properties
+// file, and *never* from anything committed.
+//
+// A contributor who clones this repo has no key, and that must not be an error:
+// absent credentials simply mean `assembleRelease` emits an unsigned APK instead
+// of failing at configuration time.
+//
+// Precedence: environment variable, then keystore.properties. Env wins so a
+// one-off build can override a checked-out file without editing it.
+// ---------------------------------------------------------------------------
+
+fun loadKeystoreProperties(): Properties = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) {
+        file.inputStream().use { stream -> load(stream) }
+    }
+}
+
+val keystoreProperties: Properties by lazy { loadKeystoreProperties() }
+
+/**
+ * Reads one credential: environment variable first, then the properties file.
+ * Blank values count as absent so an empty `storePassword=` line cannot produce
+ * a half-configured signing config.
+ */
+fun signingValue(envName: String, propertyName: String): String? {
+    System.getenv(envName)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    return keystoreProperties.getProperty(propertyName)?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+val releaseStoreFile = signingValue("VOIDFIT_KEYSTORE_PATH", "storeFile")
+val releaseStorePassword = signingValue("VOIDFIT_STORE_PASSWORD", "storePassword")
+val releaseKeyAlias = signingValue("VOIDFIT_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = signingValue("VOIDFIT_KEY_PASSWORD", "keyPassword")
+
+/**
+ * Resolves a keystore path from configuration into a real file.
+ *
+ * Gradle's `file()` does not expand `~`, and a `~/keys/...` value would silently
+ * resolve to `<repo>/~/keys/...` — a path that never exists. Handling it here
+ * means the README can document the shell-style form people actually type.
+ */
+fun resolveKeystore(rawPath: String): File {
+    val expanded = when {
+        rawPath == "~" -> System.getProperty("user.home")
+        rawPath.startsWith("~/") -> System.getProperty("user.home") + rawPath.substring(1)
+        else -> rawPath
+    }
+    return rootProject.file(expanded)
+}
+
+val releaseKeystorePath = releaseStoreFile?.let { resolveKeystore(it) }
+
+// A path was supplied but the file is not there: that is a mistake worth
+// shouting about, not something to silently downgrade to unsigned.
+if (releaseKeystorePath != null && !releaseKeystorePath.isFile) {
+    logger.warn(
+        "VoidFit: release keystore not found at '${releaseKeystorePath.absolutePath}'. " +
+            "The release build will be UNSIGNED.",
+    )
+}
+
+val signingCredentialCount = listOfNotNull(
+    releaseKeystorePath?.takeIf { it.isFile },
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+).size
+if (signingCredentialCount in 1..3) {
+    logger.warn(
+        "VoidFit: incomplete release signing credentials ($signingCredentialCount of 4). " +
+            "Needed: VOIDFIT_KEYSTORE_PATH/VOIDFIT_STORE_PASSWORD/VOIDFIT_KEY_ALIAS/" +
+            "VOIDFIT_KEY_PASSWORD, or storeFile/storePassword/keyAlias/keyPassword in " +
+            "keystore.properties. The release build will be UNSIGNED.",
+    )
+}
+
+val hasReleaseSigning = signingCredentialCount == 4
+
+// ---------------------------------------------------------------------------
+// ABI splits
+//
+// Guarded by `-PabiSplits=true` rather than always-on, because a plain
+// `./gradlew assembleDebug` must keep producing one installable `app-debug.apk`.
+// `providers.gradleProperty` is the configuration-cache-safe way to read a
+// command-line property; `project.hasProperty` is not.
+//
+// Only the two current Android ABIs are split. x86/x86_64 are deliberately
+// excluded: they exist in this app only because a couple of dependencies ship
+// emulator slices, no real phone uses them, and shipping them would add tens of
+// megabytes to a release download for developer convenience alone. The universal
+// APK remains as the fallback for anything unusual.
+// ---------------------------------------------------------------------------
+
+val abiSplitsRequested: Boolean = providers.gradleProperty("abiSplits")
+    .map { it.trim().toBoolean() }
+    .getOrElse(false)
 
 android {
     namespace = "com.voidstack.fitness"
@@ -24,6 +125,26 @@ android {
         vectorDrawables.useSupportLibrary = true
     }
 
+    signingConfigs {
+        // Only registered when every credential is present, so `assembleRelease`
+        // on a fresh clone has no signingConfig at all and Android Gradle Plugin
+        // falls through to an unsigned APK rather than a configuration error.
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystorePath
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                // v1 (JAR) is still needed by a handful of API 26 devices that
+                // predate v2 verification; v3+v4 cover modern Android.
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -32,10 +153,27 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
             applicationIdSuffix = ".debug"
             isMinifyEnabled = false
+        }
+    }
+
+    // ABI splits, opt-in via `-PabiSplits=true`.
+    //
+    // `isEnable` reads the graded property, so a debug build (and a release build
+    // without the flag) still emits exactly one APK. `isUniversalApk` adds the
+    // all-ABI fallback next to the two per-ABI APKs.
+    splits {
+        abi {
+            isEnable = abiSplitsRequested
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = true
         }
     }
 

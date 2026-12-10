@@ -154,8 +154,11 @@ export JAVA_HOME=/path/to/jdk-21
 # 2. Full gate: every module's unit tests, lint, and a debug APK.
 ./gradlew :core:domain:test testDebugUnitTest lintDebug assembleDebug
 
-# 3. Minified release build. Needs a signing config, or it emits an unsigned APK.
+# 3. Minified release build (unsigned unless a keystore is configured).
 ./gradlew assembleRelease
+
+# Or the full local release path: gate, ABI splits, checksums, into dist/.
+./scripts/build_release.sh
 ```
 
 Artefacts:
@@ -163,26 +166,101 @@ Artefacts:
 | Output | Path |
 | --- | --- |
 | Debug APK | `app/build/outputs/apk/debug/app-debug.apk` |
-| Release APK | `app/build/outputs/apk/release/app-release-unsigned.apk` |
+| Release APKs (unsigned) | `app/build/outputs/apk/release/` |
 | Lint report | `app/build/reports/lint-results-debug.html` |
 | HTML test reports | `<module>/build/reports/tests/` |
 
-### Signing a release
+A plain `./gradlew assembleDebug` and `./gradlew assembleRelease` each emit a
+**single** APK. Per-ABI release APKs are opt-in — see below.
 
-`assembleRelease` produces `app-release-unsigned.apk` unless a signing config is
-present. Create `keystore.properties` in the repository root (it is gitignored):
+---
 
-```properties
-storeFile=/absolute/path/to/voidfit-release.jks
-storePassword=...
-keyAlias=voidfit
-keyPassword=...
+## Signed Local Release Builds
+
+Releases are built and signed **locally**. There is no CI pipeline and no
+artefact ever leaves your machine except when you publish it yourself.
+
+### 1. Create a keystore (once, outside the repo)
+
+```bash
+keytool -genkeypair -v \
+    -keystore ~/keys/voidfit-release.jks \
+    -alias voidfit \
+    -keyalg RSA -keysize 4096 -validity 10000 \
+    -storepass 'your-store-password' \
+    -keypass 'your-store-password' \
+    -dname "CN=VoidFit, O=VoidFit, C=IN"
 ```
 
-and import it in `app/build.gradle.kts`. Never commit the keystore or the
-properties file — there is no valid reason for either to be in the repository.
+Store it **outside** the repository — typically `~/keys/`. With a 10,000-day
+validity this key outlives every device you own; lose it and you cannot ship an
+update to anyone who installed a build signed with it.
 
-### Running on a device
+### 2. Supply the credentials
+
+Either a gitignored `keystore.properties` in the repo root:
+
+```properties
+storeFile=~/keys/voidfit-release.jks
+storePassword=your-store-password
+keyAlias=voidfit
+keyPassword=your-store-password
+```
+
+or environment variables, which take precedence:
+
+```bash
+export VOIDFIT_KEYSTORE_PATH=~/keys/voidfit-release.jks
+export VOIDFIT_STORE_PASSWORD=your-store-password
+export VOIDFIT_KEY_ALIAS=voidfit
+export VOIDFIT_KEY_PASSWORD=your-store-password
+```
+
+Both are gitignored. If **neither** is present the build still succeeds and
+produces an **unsigned** APK — a contributor who just cloned the repo gets a
+working artefact, not a Gradle configuration failure.
+
+### 3. Build
+
+```bash
+./scripts/build_release.sh              # tests + lint, then build
+./scripts/build_release.sh --skip-tests # build only
+```
+
+The script runs the full verification gate, then builds
+`:app:assembleRelease -PabiSplits=true`, which emits three APKs:
+
+| APK | ABIs | Typical size |
+| --- | --- | --- |
+| `VoidFit-v1.0.0-arm64-v8a.apk` | 64-bit ARM — every phone since ~2017 | ~17 MB |
+| `VoidFit-v1.0.0-armeabi-v7a.apk` | 32-bit ARM — older low-end devices | ~13 MB |
+| `VoidFit-v1.0.0-universal.apk` | all of the above, one file | ~46 MB |
+
+`x86`/`x86_64` are intentionally **not** shipped: they only exist here because a
+couple of dependencies carry emulator slices, and no real device uses them.
+
+Outputs land in `dist/` (gitignored) with an `-unsigned` suffix when signing is
+not configured, plus a `SHA256SUMS.txt`:
+
+```bash
+sha256sum -c dist/SHA256SUMS.txt   # verify after downloading or moving
+```
+
+The script verifies each APK with `apksigner verify` when the tool is on `PATH`
+(or in `$ANDROID_HOME/build-tools`), prints exact sizes in MB, and finally prints
+the ready-to-run `gh release create v1.0.0 ...` command — **without running it**.
+Install and test on a device first; a tag is easy to create and hard to retract.
+
+### Why ABI splits are opt-in
+
+They are gated behind `-PabiSplits=true` (read via
+`providers.gradleProperty`, which is configuration-cache safe) precisely so that
+`./gradlew assembleDebug` keeps producing one installable `app-debug.apk`. A
+developer running the app once does not want to juggle three files.
+
+---
+
+## Running on a device
 
 ```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
