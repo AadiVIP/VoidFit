@@ -128,6 +128,10 @@ Food search, barcode scanning, label OCR, meal planning, grocery aggregation, fa
 
 ## Building from Source
 
+> **Using the app?** You do not need any of this. Download the APK from
+> [Releases](https://github.com/AadiVIP/VoidFit/releases) and install it — no
+> Android SDK, no manual file downloads.
+
 ### Requirements
 
 | Tool | Version | Notes |
@@ -272,6 +276,11 @@ the app and Android 14+ for the platform app (see below).
 ---
 
 ## Populating Full USDA + IFCT Food Database
+
+> **Using the app?** Nothing here is needed. The released APK already ships with
+> the 253-food database in `assets/db/food_core.db`, prepopulated on first
+> launch. This section is only for contributors rebuilding a larger database
+> from the raw USDA and IFCT datasets.
 
 The shipped app contains **253 curated, verified foods** — enough to be useful
 out of the box, not enough to be complete. The full build path generates a
