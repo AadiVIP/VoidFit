@@ -7,6 +7,8 @@ import com.voidstack.fitness.catalog.prefill.LabelPrefill
 import com.voidstack.fitness.data.AppClock
 import com.voidstack.fitness.database.mapper.FoodModel
 import com.voidstack.fitness.domain.model.Nutrients
+import com.voidstack.fitness.ui.components.NumericInput
+import com.voidstack.fitness.ui.components.toDecimalOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,7 +48,36 @@ data class CustomFoodState(
     val prefillSource: String? = null,
     val warnings: List<String> = emptyList(),
 ) {
-    val servingGramsValue: Double get() = servingGrams.toDoubleOrNull()?.takeIf { it > 0 } ?: 100.0
+    val servingGramsValue: Double get() = servingGrams.toDecimalOrNull()?.takeIf { it > 0.0 } ?: 100.0
+
+    val servingGramsError: String?
+        get() = when {
+            servingGrams.isBlank() -> "Enter serving size"
+            servingGrams.toDecimalOrNull() == null -> "Enter a number"
+            (servingGrams.toDecimalOrNull() ?: 0.0) <= 0.0 -> "Enter a number above 0"
+            else -> null
+        }
+
+    val caloriesError: String?
+        get() = when {
+            calories.isBlank() -> "Enter calories"
+            calories.toDecimalOrNull() == null -> "Enter a number"
+            else -> null
+        }
+
+    /** Optional field: blank is fine; if present it must be a positive number. */
+    val piecesError: String?
+        get() {
+            if (piecesPerServing.isBlank()) return null
+            val v = piecesPerServing.toDecimalOrNull() ?: return "Enter a number"
+            return if (v > 0.0) null else "Enter a number above 0"
+        }
+
+    /** Blank counts as zero for a nutrient; anything non-numeric is flagged. */
+    fun nutrientError(raw: String): String? {
+        if (raw.isBlank()) return null
+        return if (raw.toDecimalOrNull() == null) "Enter a number" else null
+    }
 
     /** The per-serving nutrients currently typed in. */
     val perServing: Nutrients
@@ -78,9 +109,10 @@ data class CustomFoodState(
 
     val canSave: Boolean
         get() = name.isNotBlank() &&
-            servingGramsValue > 0.0 &&
-            (calories.toDoubleOrNull() ?: -1.0) >= 0.0 &&
-            calories.toDoubleOrNull() != null
+            servingGramsError == null &&
+            caloriesError == null &&
+            piecesError == null &&
+            (calories.toDecimalOrNull() ?: -1.0) >= 0.0
 }
 
 /**

@@ -51,6 +51,7 @@ import com.voidstack.fitness.domain.model.Nutrients
 import com.voidstack.fitness.goals.DEFAULT_MEALS
 import com.voidstack.fitness.ui.components.EmptyState
 import com.voidstack.fitness.ui.components.NutrientBar
+import com.voidstack.fitness.ui.components.NumericTextField
 import com.voidstack.fitness.ui.components.formatKcal
 import com.voidstack.fitness.ui.components.formatNumber
 
@@ -114,7 +115,7 @@ fun FoodDetailScreen(
                     }
                     Button(
                         onClick = viewModel::log,
-                        enabled = !state.saving,
+                        enabled = state.canLog && !state.saving,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(if (state.saving) "Logging…" else "Log to ${state.meal}")
@@ -196,18 +197,24 @@ fun FoodDetailScreen(
                         when (state.mode) {
                             PortionMode.SERVINGS -> AmountField(
                                 label = "Servings",
-                                value = state.servings,
-                                onCommit = viewModel::setServings,
+                                value = state.servingsInput,
+                                error = state.amountError,
+                                onValueChange = viewModel::setServingsInput,
+                                onPreset = viewModel::setServings,
                             )
                             PortionMode.GRAMS -> AmountField(
                                 label = "Grams",
-                                value = state.grams,
-                                onCommit = viewModel::setGrams,
+                                value = state.gramsInput,
+                                error = state.amountError,
+                                onValueChange = viewModel::setGramsInput,
+                                onPreset = viewModel::setGrams,
                             )
                             PortionMode.UNITS -> AmountField(
                                 label = "Pieces",
-                                value = state.units,
-                                onCommit = viewModel::setUnits,
+                                value = state.unitsInput,
+                                error = state.amountError,
+                                onValueChange = viewModel::setUnitsInput,
+                                onPreset = viewModel::setUnits,
                             )
                         }
 
@@ -236,31 +243,25 @@ fun FoodDetailScreen(
 }
 
 @Composable
-private fun AmountField(label: String, value: Double, onCommit: (Double) -> Unit) {
-    var text by remember(value) {
-        mutableStateOf(
-            if (value == value.toInt().toDouble()) value.toInt().toString()
-            else formatNumber(value, 2),
-        )
-    }
+private fun AmountField(
+    label: String,
+    value: String,
+    error: String?,
+    onValueChange: (String) -> Unit,
+    onPreset: (Double) -> Unit,
+) {
     Column {
-        androidx.compose.material3.OutlinedTextField(
-            value = text,
-            onValueChange = { input ->
-                text = input
-                input.toDoubleOrNull()?.let(onCommit)
-            },
-            label = { Text(label) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        NumericTextField(
+            label = label,
+            value = value,
+            isError = error != null,
+            supportingText = error,
+            onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
             listOf(0.5, 1.0, 1.5, 2.0).forEach { multiplier ->
-                TextButton(onClick = {
-                    text = formatNumber(multiplier, 1)
-                    onCommit(multiplier)
-                }) {
+                TextButton(onClick = { onPreset(multiplier) }) {
                     Text("${formatNumber(multiplier, 1)}×")
                 }
             }

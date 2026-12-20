@@ -73,6 +73,28 @@ class QuickAddViewModelTest {
     }
 
     @Test
+    fun `decimal drafts are never rewritten while typing`() {
+        val viewModel = QuickAddViewModel(
+            diaryRepository = mockk(relaxed = true),
+            clock = clock,
+            savedStateHandle = SavedStateHandle(),
+        )
+
+        viewModel.setProtein("70.")
+        assertThat(viewModel.state.value.protein).isEqualTo("70.")
+        assertThat(viewModel.state.value.proteinValue).isEqualTo(70.0)
+
+        viewModel.setCalories("0")
+        assertThat(viewModel.state.value.calories).isEqualTo("0")
+        assertThat(viewModel.state.value.caloriesError).isNotNull()
+        assertThat(viewModel.state.value.canSave).isFalse()
+
+        viewModel.setCalories("500")
+        assertThat(viewModel.state.value.caloriesError).isNull()
+        assertThat(viewModel.state.value.canSave).isTrue()
+    }
+
+    @Test
     fun `save writes to the date and meal from navigation`() = runTest {
         val repository = mockk<DiaryRepository>()
         val captured = mutableListOf<Nutrients>()

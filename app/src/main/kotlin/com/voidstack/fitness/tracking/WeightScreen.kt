@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voidstack.fitness.domain.model.UnitSystem
+import com.voidstack.fitness.ui.components.NumericTextField
 import com.voidstack.fitness.ui.components.formatNumber
 
 /**
@@ -92,22 +93,22 @@ fun WeightScreen(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                NumericTextField(
                     value = state.weightInput,
                     onValueChange = viewModel::setWeight,
-                    label = { Text("Weight") },
-                    suffix = { Text(unit) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    label = "Weight",
+                    suffix = unit,
+                    isError = state.weightError != null,
+                    supportingText = state.weightError,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
+                NumericTextField(
                     value = state.bodyFatInput,
                     onValueChange = viewModel::setBodyFat,
-                    label = { Text("Body fat") },
-                    suffix = { Text("%") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    label = "Body fat",
+                    suffix = "%",
+                    isError = state.bodyFatError != null,
+                    supportingText = state.bodyFatError,
                     modifier = Modifier.weight(1f),
                 )
             }

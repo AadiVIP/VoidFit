@@ -30,6 +30,14 @@ data class IngredientLine(
     val caloriesPer100g: Double,
 ) {
     val grams: Double get() = gramsText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+
+    val gramsError: String?
+        get() = when {
+            gramsText.isBlank() -> "Enter grams"
+            gramsText.toDoubleOrNull() == null -> "Enter a number"
+            (gramsText.toDoubleOrNull() ?: 0.0) <= 0.0 -> "Above 0"
+            else -> null
+        }
 }
 
 /** Recipe builder state. */
@@ -53,10 +61,30 @@ data class RecipeBuilderState(
 ) {
     val servings: Int get() = servingsText.toIntOrNull()?.takeIf { it > 0 } ?: 1
 
+    val servingsError: String?
+        get() = when {
+            servingsText.isBlank() -> "Enter servings"
+            servingsText.toIntOrNull() == null -> "Enter a whole number"
+            servingsText.toIntOrNull() !in 1..100 -> "Enter 1–100 servings"
+            else -> null
+        }
+
+    val cookedYieldError: String?
+        get() {
+            if (cookedYieldText.isBlank()) return null
+            val v = cookedYieldText.toDoubleOrNull() ?: return "Enter a number"
+            return if (v > 0.0) null else "Above 0"
+        }
+
     val rawTotalGrams: Double get() = ingredients.sumOf { it.grams }
 
     val canSave: Boolean
-        get() = name.isNotBlank() && ingredients.isNotEmpty() && rawTotalGrams > 0.0
+        get() = name.isNotBlank() &&
+            servingsError == null &&
+            cookedYieldError == null &&
+            ingredients.isNotEmpty() &&
+            ingredients.none { it.gramsError != null } &&
+            rawTotalGrams > 0.0
 
     /** Suggested cooked yield based on the first named ingredient. */
     fun suggestedCookedYield(): Double =
@@ -135,10 +163,18 @@ class RecipeBuilderViewModel @Inject constructor(
 
     fun setDescription(value: String) = update { it.copy(description = value) }
 
-    fun setServings(value: String) = update { it.copy(servingsText = value.filter(Char::isDigit)) }
+    fun setServings(value: String) = update {
+        it.copy(servingsText = com.voidstack.fitness.ui.components.NumericInput.filterInteger(value, maxDigits = 3))
+    }
 
     fun setCookedYield(value: String) = update {
-        it.copy(cookedYieldText = value.filter { c -> c.isDigit() || c == '.' })
+        it.copy(
+            cookedYieldText = com.voidstack.fitness.ui.components.NumericInput.filterDecimal(
+                value,
+                maxIntegerDigits = 5,
+                maxDecimals = 1,
+            ),
+        )
     }
 
     fun useSuggestedYield() = update {
@@ -150,13 +186,14 @@ class RecipeBuilderViewModel @Inject constructor(
     }
 
     fun setIngredientGrams(key: String, grams: String) = update { current ->
+        val filtered = com.voidstack.fitness.ui.components.NumericInput.filterDecimal(
+            grams,
+            maxIntegerDigits = 5,
+            maxDecimals = 1,
+        )
         current.copy(
             ingredients = current.ingredients.map { line ->
-                if (line.key == key) {
-                    line.copy(gramsText = grams.filter { c -> c.isDigit() || c == '.' })
-                } else {
-                    line
-                }
+                if (line.key == key) line.copy(gramsText = filtered) else line
             },
         )
     }

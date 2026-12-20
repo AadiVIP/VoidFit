@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.voidstack.fitness.ui.components.NumericTextField
 import com.voidstack.fitness.ui.components.formatKcal
 
 /**
@@ -109,19 +110,32 @@ fun DayGoalsScreen(
                 }
             }
 
-            OutlinedTextField(
+            NumericTextField(
                 value = state.calories,
                 onValueChange = viewModel::setCalories,
-                label = { Text("Calories") },
-                suffix = { Text("kcal") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                label = "Calories",
+                suffix = "kcal",
+                keyboardType = KeyboardType.Number,
+                isError = state.caloriesError != null,
+                supportingText = state.caloriesError,
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GoalField("Protein", state.protein, Modifier.weight(1f)) { viewModel.setProtein(it) }
-                GoalField("Carbs", state.carbs, Modifier.weight(1f)) { viewModel.setCarbs(it) }
-                GoalField("Fat", state.fat, Modifier.weight(1f)) { viewModel.setFat(it) }
+                GoalField(
+                    "Protein", state.protein, viewModel::setProtein,
+                    error = state.proteinError,
+                    modifier = Modifier.weight(1f),
+                )
+                GoalField(
+                    "Carbs", state.carbs, viewModel::setCarbs,
+                    error = state.carbsError,
+                    modifier = Modifier.weight(1f),
+                )
+                GoalField(
+                    "Fat", state.fat, viewModel::setFat,
+                    error = state.fatError,
+                    modifier = Modifier.weight(1f),
+                )
             }
             TextButton(onClick = viewModel::resetToBase) { Text("Reset to base plan") }
 
@@ -139,16 +153,18 @@ fun DayGoalsScreen(
 private fun GoalField(
     label: String,
     value: String,
-    modifier: Modifier = Modifier,
     onChange: (String) -> Unit,
+    error: String? = null,
+    modifier: Modifier = Modifier,
 ) {
-    OutlinedTextField(
+    NumericTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(label) },
-        suffix = { Text("g") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        label = label,
+        suffix = "g",
+        keyboardType = KeyboardType.Number,
+        isError = error != null,
+        supportingText = error,
         modifier = modifier,
     )
 }

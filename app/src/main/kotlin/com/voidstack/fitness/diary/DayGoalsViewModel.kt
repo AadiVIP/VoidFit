@@ -39,7 +39,28 @@ data class DayGoalsState(
             calories.isNotBlank() || protein.isNotBlank() ||
             carbs.isNotBlank() || fat.isNotBlank()
 
-    val canSave: Boolean get() = calories.toDoubleOrNull()?.let { it > 0 } == true
+    val caloriesError: String?
+        get() {
+            if (calories.isBlank()) return null
+            val kcal = calories.toDoubleOrNull() ?: return "Enter a number"
+            if (kcal !in 500.0..20_000.0) return "Enter 500–20,000 kcal"
+            return null
+        }
+
+    val proteinError: String? get() = macroError(protein)
+    val carbsError: String? get() = macroError(carbs)
+    val fatError: String? get() = macroError(fat)
+
+    private fun macroError(raw: String): String? {
+        if (raw.isBlank()) return null
+        val grams = raw.toDoubleOrNull() ?: return "Enter a number"
+        if (grams !in 0.0..2_000.0) return "Enter 0–2,000 g"
+        return null
+    }
+
+    val canSave: Boolean
+        get() = caloriesError == null && proteinError == null && carbsError == null &&
+            fatError == null && calories.toDoubleOrNull()?.let { it > 0 } == true
 }
 
 /**
@@ -89,10 +110,10 @@ class DayGoalsViewModel @Inject constructor(
 
     private fun trim(value: Double): String = value.toInt().toString()
 
-    fun setCalories(v: String) = _state.update { it.copy(calories = digits(v)) }
-    fun setProtein(v: String) = _state.update { it.copy(protein = digits(v)) }
-    fun setCarbs(v: String) = _state.update { it.copy(carbs = digits(v)) }
-    fun setFat(v: String) = _state.update { it.copy(fat = digits(v)) }
+    fun setCalories(v: String) = _state.update { it.copy(calories = digits(v).take(5)) }
+    fun setProtein(v: String) = _state.update { it.copy(protein = digits(v).take(4)) }
+    fun setCarbs(v: String) = _state.update { it.copy(carbs = digits(v).take(4)) }
+    fun setFat(v: String) = _state.update { it.copy(fat = digits(v).take(4)) }
 
     private fun digits(value: String): String = value.filter(Char::isDigit)
 

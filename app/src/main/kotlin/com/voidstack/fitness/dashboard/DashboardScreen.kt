@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voidstack.fitness.ui.components.CalorieRing
+import com.voidstack.fitness.ui.components.NumericTextField
 import com.voidstack.fitness.ui.components.formatKcal
 import com.voidstack.fitness.ui.components.formatNumber
 import com.voidstack.fitness.ui.components.formatSigned
@@ -303,21 +304,31 @@ private fun WeightCard(state: DashboardState, onAddWeight: () -> Unit) {
 @Composable
 private fun WaterGoalDialog(current: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
     var value by remember(current) { mutableStateOf(current.toString()) }
+    val parsed = value.toIntOrNull()
+    val error = when {
+        value.isBlank() -> null
+        parsed == null -> "Enter a number"
+        parsed !in 250..8000 -> "Enter 250–8000 ml"
+        else -> null
+    }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Daily water goal") },
         text = {
-            androidx.compose.material3.OutlinedTextField(
+            NumericTextField(
                 value = value,
-                onValueChange = { value = it.filter { c -> c.isDigit() } },
-                label = { Text("Millilitres") },
-                singleLine = true,
+                onValueChange = { value = it.filter(Char::isDigit).take(5) },
+                label = "Millilitres",
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                isError = error != null,
+                supportingText = error,
+                modifier = Modifier.fillMaxWidth(),
             )
         },
         confirmButton = {
             TextButton(
-                onClick = { value.toIntOrNull()?.let(onConfirm) },
-                enabled = (value.toIntOrNull() ?: 0) in 250..8000,
+                onClick = { parsed?.let(onConfirm) },
+                enabled = error == null && parsed != null && parsed in 250..8000,
             ) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

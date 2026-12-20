@@ -205,4 +205,34 @@ class VoiceLogViewModelTest {
 
         assertThat(vm.state.value.totalCalories).isWithin(0.5).of(260.0)
     }
+
+    @Test
+    fun `grams field can be cleared and retyped without snapping back`() = runTest {
+        val vm = viewModel()
+        vm.setInput("200g boiled rice")
+        vm.parse()
+        assertThat(vm.state.value.mentions.single().grams).isEqualTo(200.0)
+
+        vm.setGramsInput(0, "")
+        assertThat(vm.state.value.mentions.single().gramsInput).isEmpty()
+        assertThat(vm.state.value.mentions.single().gramsError).isNotNull()
+        assertThat(vm.state.value.readyToSave).isFalse()
+
+        vm.setGramsInput(0, "1")
+        assertThat(vm.state.value.mentions.single().gramsInput).isEqualTo("1")
+        assertThat(vm.state.value.mentions.single().grams).isEqualTo(1.0)
+        assertThat(vm.state.value.mentions.single().gramsError).isNull()
+
+        vm.setGramsInput(0, "18")
+        assertThat(vm.state.value.mentions.single().gramsInput).isEqualTo("18")
+        assertThat(vm.state.value.mentions.single().grams).isEqualTo(18.0)
+        assertThat(vm.state.value.readyToSave).isTrue()
+
+        // Zero is kept as typed and flagged — it is never rewritten to 1.
+        vm.setGramsInput(0, "0")
+        assertThat(vm.state.value.mentions.single().gramsInput).isEqualTo("0")
+        assertThat(vm.state.value.mentions.single().grams).isEqualTo(0.0)
+        assertThat(vm.state.value.mentions.single().gramsError).isNotNull()
+        assertThat(vm.state.value.readyToSave).isFalse()
+    }
 }

@@ -10,6 +10,7 @@ import com.voidstack.fitness.domain.model.ActivityLevel
 import com.voidstack.fitness.domain.model.BmrFormula
 import com.voidstack.fitness.domain.model.GoalType
 import com.voidstack.fitness.domain.model.Sex
+import com.voidstack.fitness.domain.model.UnitSystem
 import com.voidstack.fitness.domain.model.UserProfile
 import com.voidstack.fitness.testing.FakeSettingsPreferences
 import com.voidstack.fitness.testing.FixedClock
@@ -37,6 +38,12 @@ class OnboardingViewModelTest {
     ) = OnboardingViewModel(repository, preferences, clock)
 
     private fun defaults(): UserSettings = UserSettings.defaults()
+
+    private fun repoWithDefaults(): UserSettingsRepository {
+        val repo = mockk<UserSettingsRepository>()
+        coEvery { repo.current() } returns defaults()
+        return repo
+    }
 
     @Test
     fun `goal selection moves the weekly rate to a safe default`() {
@@ -71,26 +78,167 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `about-you setters clamp values into the supported range`() {
-        val repo = mockk<UserSettingsRepository>()
-        coEvery { repo.current() } returns defaults()
-        val vm = viewModel(repo)
-
+    fun `clearing age to empty then typing 1 then 18 never snaps back`() {
+        val vm = viewModel(repoWithDefaults())
         vm.goTo(OnboardingStep.ABOUT_YOU)
+
+        vm.setAgeInput("")
+        assertThat(vm.state.value.ageInput).isEmpty()
+        assertThat(vm.state.value.ageYears).isNull()
+        assertThat(vm.state.value.ageError).isNotNull()
+        assertThat(vm.state.value.canAdvance()).isFalse()
+
+        // "1" is out of range, but it is what the user typed on the way to "18".
+        vm.setAgeInput("1")
+        assertThat(vm.state.value.ageInput).isEqualTo("1")
+        assertThat(vm.state.value.ageYears).isEqualTo(1)
+        assertThat(vm.state.value.ageError).isNotNull()
+        assertThat(vm.state.value.canAdvance()).isFalse()
+
+        vm.setAgeInput("18")
+        assertThat(vm.state.value.ageInput).isEqualTo("18")
+        assertThat(vm.state.value.ageYears).isEqualTo(18)
+        assertThat(vm.state.value.ageError).isNull()
+        assertThat(vm.state.value.canAdvance()).isTrue()
+    }
+
+    @Test
+    fun `inserting a digit into age keeps 183 rather than clamping to 120`() {
+        val vm = viewModel(repoWithDefaults())
+        vm.goTo(OnboardingStep.ABOUT_YOU)
+
+        vm.setAgeInput("13")
+        vm.setAgeInput("183")
+
+        val state = vm.state.value
+        assertThat(state.ageInput).isEqualTo("183")
+        assertThat(state.ageYears).isEqualTo(183)
+        assertThat(state.ageError).isNotNull()
+        assertThat(state.canAdvance()).isFalse()
+    }
+
+    @Test
+    fun `age input filters non-digits and caps at three characters`() {
+        val vm = viewModel(repoWithDefaults())
+        vm.goTo(OnboardingStep.ABOUT_YOU)
+
+        vm.setAgeInput("1a8")
+        assertThat(vm.state.value.ageInput).isEqualTo("18")
+
+        vm.setAgeInput("1834")
+        assertThat(vm.state.value.ageInput).isEqualTo("183")
+    }
+
+    @Test
+    fun `height and weight drafts are never rewritten mid-typing`() {
+        val vm = viewModel(repoWithDefaults())
+        vm.goTo(OnboardingStep.ABOUT_YOU)
+
+        vm.setHeightInput("")
+        assertThat(vm.state.value.heightInput).isEmpty()
+        assertThat(vm.state.value.heightError).isNotNull()
+        assertThat(vm.state.value.canAdvance()).isFalse()
+
+        vm.setHeightInput("2")
+        assertThat(vm.state.value.heightInput).isEqualTo("2")
+        assertThat(vm.state.value.heightError).isNotNull()
+
+        vm.setHeightInput("270")
+        assertThat(vm.state.value.heightInput).isEqualTo("270")
+        assertThat(vm.state.value.heightError).isNotNull()
+        assertThat(vm.state.value.canAdvance()).isFalse()
+
+        vm.setHeightInput("175")
+        assertThat(vm.state.value.heightError).isNull()
+
+        vm.setWeightInput("")
+        assertThat(vm.state.value.weightInput).isEmpty()
+        assertThat(vm.state.value.weightError).isNotNull()
+
+        vm.setWeightInput("500")
+        assertThat(vm.state.value.weightInput).isEqualTo("500")
+        assertThat(vm.state.value.weightKg).isEqualTo(500.0)
+        assertThat(vm.state.value.weightError).isNotNull()
+        assertThat(vm.state.value.canAdvance()).isFalse()
+
+        // A trailing decimal point is a valid intermediate, not something to eat.
+        vm.setWeightInput("70.")
+        assertThat(vm.state.value.weightInput).isEqualTo("70.")
+        assertThat(vm.state.value.weightKg).isEqualTo(70.0)
+        assertThat(vm.state.value.weightError).isNull()
+        assertThat(vm.state.value.canAdvance()).isTrue()
+    }
+
+    @Test
+    fun `optional body fat keeps an out-of-range draft and blocks continue`() {
+        val vm = viewModel(repoWithDefaults())
+        vm.goTo(OnboardingStep.ABOUT_YOU)
+
+        vm.setBodyFatInput("")
+        assertThat(vm.state.value.bodyFatError).isNull()
         assertThat(vm.state.value.canAdvance()).isTrue()
 
-        vm.setAge(9)
-        assertThat(vm.state.value.ageYears).isEqualTo(13)
+        vm.setBodyFatInput("90")
+        assertThat(vm.state.value.bodyFatInput).isEqualTo("90")
+        assertThat(vm.state.value.bodyFatError).isNotNull()
+        assertThat(vm.state.value.canAdvance()).isFalse()
+    }
 
-        vm.setAge(200)
-        assertThat(vm.state.value.ageYears).isEqualTo(120)
+    @Test
+    fun `target weight, custom calories and macro grams do not clamp`() {
+        val vm = viewModel(repoWithDefaults())
 
-        vm.setHeightCm(40.0)
-        assertThat(vm.state.value.heightCm).isEqualTo(80.0)
+        vm.goTo(OnboardingStep.GOAL)
+        vm.setGoalType(GoalType.LOSE)
+        vm.setUseTargetDate(true)
+        vm.setTargetWeightInput("5")
+        assertThat(vm.state.value.targetWeightInput).isEqualTo("5")
+        assertThat(vm.state.value.targetWeightError).isNotNull()
+        vm.setTargetWeightInput("80")
+        assertThat(vm.state.value.targetWeightError).isNull()
 
-        vm.setWeightKg(500.0)
-        assertThat(vm.state.value.weightKg).isEqualTo(400.0)
+        vm.setUseTargetDate(false)
+        vm.setCustomCaloriesInput("99")
+        assertThat(vm.state.value.customCaloriesInput).isEqualTo("99")
+        assertThat(vm.state.value.customCaloriesError).isNotNull()
+        assertThat(vm.state.value.canAdvance()).isFalse()
+        vm.setCustomCaloriesInput("2500")
+        assertThat(vm.state.value.customCaloriesError).isNull()
         assertThat(vm.state.value.canAdvance()).isTrue()
+
+        vm.goTo(OnboardingStep.MACROS)
+        vm.setMacroMode(MacroMode.GRAMS)
+        vm.setProteinGramsInput("0")
+        assertThat(vm.state.value.proteinGramsInput).isEqualTo("0")
+        assertThat(vm.state.value.proteinGramsError).isNotNull()
+        assertThat(vm.state.value.canAdvance()).isFalse()
+        vm.setCarbsGramsInput("2000")
+        assertThat(vm.state.value.carbsGramsInput).isEqualTo("2000")
+        assertThat(vm.state.value.carbsGramsError).isNotNull()
+        vm.setProteinGramsInput("120")
+        vm.setCarbsGramsInput("200")
+        vm.setFatGramsInput("60")
+        assertThat(vm.state.value.canAdvance()).isTrue()
+    }
+
+    @Test
+    fun `switching units reformats drafts from the parsed value`() {
+        val vm = viewModel(repoWithDefaults())
+        vm.goTo(OnboardingStep.ABOUT_YOU)
+
+        vm.setHeightInput("170")
+        vm.setWeightInput("70")
+        vm.setUnitSystem(UnitSystem.IMPERIAL)
+
+        assertThat(vm.state.value.heightInput).isEqualTo("66.9")
+        assertThat(vm.state.value.weightInput).isEqualTo("154.3")
+        assertThat(vm.state.value.heightCm!!).isWithin(0.1).of(170.0)
+        assertThat(vm.state.value.weightKg!!).isWithin(0.1).of(70.0)
+
+        vm.setWeightInput("160")
+        vm.setUnitSystem(UnitSystem.METRIC)
+        assertThat(vm.state.value.weightInput).isEqualTo("72.6")
+        assertThat(vm.state.value.weightKg!!).isWithin(0.1).of(72.6)
     }
 
     @Test

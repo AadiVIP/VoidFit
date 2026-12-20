@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voidstack.fitness.domain.calc.FastingCalculator
 import com.voidstack.fitness.domain.calc.FastingProtocol
 import com.voidstack.fitness.domain.calc.FastingSession
+import com.voidstack.fitness.ui.components.NumericTextField
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -226,12 +227,12 @@ private fun StartFastCard(state: FastingUiState, viewModel: FastingViewModel) {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
+                NumericTextField(
                     value = state.customHours,
                     onValueChange = viewModel::setCustomHours,
-                    label = { Text("Custom fasting hours") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    label = "Custom fasting hours",
+                    isError = state.customHoursError != null,
+                    supportingText = state.customHoursError,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.size(12.dp))

@@ -15,6 +15,8 @@ import com.voidstack.fitness.diary.timestampFor
 import com.voidstack.fitness.domain.calc.FoodUnit
 import com.voidstack.fitness.domain.calc.UnitConverter
 import com.voidstack.fitness.domain.model.Nutrients
+import com.voidstack.fitness.ui.components.NumericInput
+import com.voidstack.fitness.ui.components.toDecimalOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,9 +42,11 @@ data class FoodDetailState(
     val missing: Boolean = false,
     val food: FoodModel? = null,
     val mode: PortionMode = PortionMode.SERVINGS,
-    val servings: Double = 1.0,
-    val grams: Double = 100.0,
-    val units: Double = 1.0,
+    // Raw drafts for the three portion modes. Never clamped: out-of-range text
+    // stays on screen and surfaces through [amountError].
+    val servingsInput: String = "1",
+    val gramsInput: String = "100",
+    val unitsInput: String = "1",
     val meal: String = "Breakfast",
     val date: LocalDate,
     val hour: Int = 12,
@@ -54,6 +58,45 @@ data class FoodDetailState(
     val savedMealId: String? = null,
     val recipeId: String? = null,
 ) {
+    val servings: Double get() = servingsInput.toDecimalOrNull() ?: 0.0
+    val grams: Double get() = gramsInput.toDecimalOrNull() ?: 0.0
+    val units: Double get() = unitsInput.toDecimalOrNull() ?: 0.0
+
+    /** The draft string for whichever mode is active. */
+    val amountInput: String
+        get() = when (mode) {
+            PortionMode.SERVINGS -> servingsInput
+            PortionMode.GRAMS -> gramsInput
+            PortionMode.UNITS -> unitsInput
+        }
+
+    /** Null when the active amount field is valid; otherwise a message for it. */
+    val amountError: String?
+        get() = when (mode) {
+            PortionMode.SERVINGS -> when {
+                servingsInput.isBlank() -> "Enter servings"
+                servingsInput.toDecimalOrNull() == null -> "Enter a number"
+                servings !in 0.1..100.0 -> "Enter 0.1–100 servings"
+                else -> null
+            }
+            PortionMode.GRAMS -> when {
+                gramsInput.isBlank() -> "Enter grams"
+                gramsInput.toDecimalOrNull() == null -> "Enter a number"
+                grams !in 1.0..100_000.0 -> "Enter at least 1 g"
+                else -> null
+            }
+            PortionMode.UNITS -> when {
+                unitsInput.isBlank() -> "Enter pieces"
+                unitsInput.toDecimalOrNull() == null -> "Enter a number"
+                units !in 0.1..100.0 -> "Enter 0.1–100 pieces"
+                else -> null
+            }
+        }
+
+    /** True only when a valid amount is present — the Log button gates on this. */
+    val canLog: Boolean
+        get() = food != null && amountError == null && (portion?.grams ?: 0.0) > 0.0
+
     /** The resolved portion for the current mode. */
     val portion: Portion?
         get() {
@@ -162,7 +205,9 @@ class FoodDetailViewModel @Inject constructor(
             it.copy(
                 loaded = true,
                 food = food,
-                grams = food.servingGrams,
+                servingsInput = "1",
+                gramsInput = NumericInput.format(food.servingGrams, 1),
+                unitsInput = "1",
                 savedMealId = savedMealId ?: it.savedMealId,
                 recipeId = recipeId ?: it.recipeId,
             )
@@ -172,22 +217,43 @@ class FoodDetailViewModel @Inject constructor(
     fun setMode(mode: PortionMode) {
         val current = _state.value
         val food = current.food ?: return
-        val grams = current.portion?.grams ?: food.servingGrams
+        val grams = current.portion?.grams?.takeIf { it > 0.0 } ?: food.servingGrams
+        val servings = if (food.servingGrams > 0) grams / food.servingGrams else 1.0
+        val units = food.gramsPerCount?.let { per -> if (per > 0) grams / per else 1.0 } ?: 1.0
         _state.update {
             it.copy(
                 mode = mode,
-                servings = if (food.servingGrams > 0) grams / food.servingGrams else 1.0,
-                grams = grams,
-                units = food.gramsPerCount?.let { per -> if (per > 0) grams / per else 1.0 } ?: 1.0,
+                servingsInput = NumericInput.format(servings, 2),
+                gramsInput = NumericInput.format(grams, 1),
+                unitsInput = NumericInput.format(units, 2),
             )
         }
     }
 
-    fun setServings(value: Double) = _state.update { it.copy(servings = value.coerceIn(0.1, 100.0)) }
+    // Raw text setters: filter illegal characters only, never clamp.
+    fun setServingsInput(raw: String) = _state.update {
+        it.copy(servingsInput = NumericInput.filterDecimal(raw, maxIntegerDigits = 4, maxDecimals = 2))
+    }
 
-    fun setGrams(value: Double) = _state.update { it.copy(grams = value.coerceAtLeast(1.0)) }
+    fun setGramsInput(raw: String) = _state.update {
+        it.copy(gramsInput = NumericInput.filterDecimal(raw, maxIntegerDigits = 6, maxDecimals = 1))
+    }
 
-    fun setUnits(value: Double) = _state.update { it.copy(units = value.coerceIn(0.1, 100.0)) }
+    fun setUnitsInput(raw: String) = _state.update {
+        it.copy(unitsInput = NumericInput.filterDecimal(raw, maxIntegerDigits = 4, maxDecimals = 2))
+    }
+
+    fun setServings(value: Double) = _state.update {
+        it.copy(servingsInput = NumericInput.format(value, 2))
+    }
+
+    fun setGrams(value: Double) = _state.update {
+        it.copy(gramsInput = NumericInput.format(value, 1))
+    }
+
+    fun setUnits(value: Double) = _state.update {
+        it.copy(unitsInput = NumericInput.format(value, 2))
+    }
 
     fun setMeal(meal: String) = _state.update { it.copy(meal = meal) }
 
@@ -201,6 +267,7 @@ class FoodDetailViewModel @Inject constructor(
     fun log() {
         val current = _state.value
         val food = current.food ?: return
+        if (current.amountError != null) return
         val portion = current.portion ?: return
         if (current.saving) return
         _state.update { it.copy(saving = true) }

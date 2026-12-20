@@ -17,6 +17,8 @@ import com.voidstack.fitness.domain.parse.ParsedFoodMention
 import com.voidstack.fitness.domain.parse.VoiceFoodParser
 import com.voidstack.fitness.quickadd.hourOfDay
 import com.voidstack.fitness.quickadd.minuteOfHour
+import com.voidstack.fitness.ui.components.NumericInput
+import com.voidstack.fitness.ui.components.toDecimalOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +35,12 @@ data class ResolvedMention(
     val selectedIndex: Int = 0,
     val include: Boolean = true,
     val grams: Double,
+    /**
+     * The raw text of the grams field. [grams] is the parsed value behind it;
+     * keeping the draft separate is what lets the user backspace "200" to ""
+     * without the field snapping back to the old number.
+     */
+    val gramsInput: String = NumericInput.format(grams, 1),
     /**
      * Nutrition the model estimated when no local food matched.
      *
@@ -56,6 +64,15 @@ data class ResolvedMention(
 
     /** True when this row can be included in the save at all. */
     val saveable: Boolean get() = hasMatch || usingEstimate
+
+    /** Null when the grams draft is usable; otherwise what to show under it. */
+    val gramsError: String?
+        get() {
+            if (!saveable) return null
+            if (gramsInput.isBlank()) return "Enter grams"
+            val parsed = gramsInput.toDecimalOrNull() ?: return "Enter a number"
+            return if (parsed in 1.0..100_000.0) null else "Enter at least 1 g"
+        }
 }
 
 /** Voice/text quick-log state. */
@@ -77,8 +94,10 @@ data class VoiceLogState(
     /** A quiet one-liner about a fallback — never an error. */
     val notice: String? = null,
 ) {
+    /** True when at least one included row can be logged and none is invalid. */
     val readyToSave: Boolean
-        get() = mentions.any { it.include && it.saveable }
+        get() = mentions.any { it.include && it.saveable && it.gramsError == null } &&
+            mentions.none { it.include && it.saveable && it.gramsError != null }
 
     val totalCalories: Double
         get() = mentions.filter { it.include && it.saveable }.sumOf { it.calories }
@@ -177,6 +196,7 @@ class VoiceLogViewModel @Inject constructor(
                             candidates = item.candidates,
                             selectedIndex = item.selectedIndex,
                             grams = item.grams,
+                            gramsInput = NumericInput.format(item.grams, 1),
                             estimate = item.estimate,
                         )
                     }
@@ -248,6 +268,7 @@ class VoiceLogViewModel @Inject constructor(
             mention = mention,
             candidates = hits,
             grams = grams.coerceAtLeast(1.0),
+            gramsInput = NumericInput.format(grams.coerceAtLeast(1.0), 1),
         )
     }
 
@@ -255,23 +276,34 @@ class VoiceLogViewModel @Inject constructor(
 
     fun selectCandidate(index: Int, candidateIndex: Int) = updateMention(index) { mention ->
         val food = mention.candidates.getOrNull(candidateIndex) ?: return@updateMention mention
+        // Re-derive the weight for the newly chosen food: 100 g of one brand
+        // is not 100 g of another when the unit is "2 slices".
+        val grams = mention.mention.unit?.let { unit ->
+            UnitConverter.toGrams(
+                amount = mention.mention.quantity ?: 1.0,
+                unit = unit,
+                serving = food.servingInfo,
+            ).grams.takeIf { g -> g.isFinite() && g > 0.0 }
+                ?: food.servingGrams * (mention.mention.quantity ?: 1.0)
+        } ?: (food.servingGrams * (mention.mention.quantity ?: 1.0))
         mention.copy(
             selectedIndex = candidateIndex,
-            // Re-derive the weight for the newly chosen food: 100 g of one brand
-            // is not 100 g of another when the unit is "2 slices".
-            grams = mention.mention.unit?.let { unit ->
-                UnitConverter.toGrams(
-                    amount = mention.mention.quantity ?: 1.0,
-                    unit = unit,
-                    serving = food.servingInfo,
-                ).grams.takeIf { g -> g.isFinite() && g > 0.0 }
-                    ?: food.servingGrams * (mention.mention.quantity ?: 1.0)
-            } ?: (food.servingGrams * (mention.mention.quantity ?: 1.0)),
+            grams = grams,
+            gramsInput = NumericInput.format(grams, 1),
+        )
+    }
+
+    /** Raw grams-field input: keeps the draft and parses it without clamping. */
+    fun setGramsInput(index: Int, raw: String) = updateMention(index) { mention ->
+        val filtered = NumericInput.filterDecimal(raw, maxIntegerDigits = 6, maxDecimals = 1)
+        mention.copy(
+            gramsInput = filtered,
+            grams = filtered.toDecimalOrNull() ?: 0.0,
         )
     }
 
     fun setGrams(index: Int, grams: Double) = updateMention(index) {
-        it.copy(grams = grams.coerceAtLeast(1.0))
+        it.copy(grams = grams, gramsInput = NumericInput.format(grams, 1))
     }
 
     private fun updateMention(index: Int, transform: (ResolvedMention) -> ResolvedMention) {

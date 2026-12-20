@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voidstack.fitness.goals.DEFAULT_MEALS
+import com.voidstack.fitness.ui.components.NumericTextField
 import com.voidstack.fitness.ui.components.formatKcal
 import com.voidstack.fitness.ui.components.formatNumber
 
@@ -223,7 +224,7 @@ fun VoiceLogScreen(
                     mention = mention,
                     onToggle = { viewModel.toggleInclude(index) },
                     onSelect = { candidate -> viewModel.selectCandidate(index, candidate) },
-                    onGrams = { grams -> viewModel.setGrams(index, grams) },
+                    onGramsInput = { text -> viewModel.setGramsInput(index, text) },
                 )
             }
 
@@ -249,7 +250,7 @@ private fun MentionCard(
     mention: ResolvedMention,
     onToggle: () -> Unit,
     onSelect: (Int) -> Unit,
-    onGrams: (Double) -> Unit,
+    onGramsInput: (String) -> Unit,
 ) {
     Card(
         colors = CardDefaults.cardColors(
@@ -315,12 +316,12 @@ private fun MentionCard(
             }
 
             if (mention.saveable) {
-                OutlinedTextField(
-                    value = formatNumber(mention.grams, 0),
-                    onValueChange = { input -> input.toDoubleOrNull()?.let(onGrams) },
-                    label = { Text("Grams") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                NumericTextField(
+                    label = "Grams",
+                    value = mention.gramsInput,
+                    isError = mention.gramsError != null,
+                    supportingText = mention.gramsError,
+                    onValueChange = onGramsInput,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

@@ -40,6 +40,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.voidstack.fitness.ui.components.NumericInput
+import com.voidstack.fitness.ui.components.NumericTextField
 import com.voidstack.fitness.ui.components.formatNumber
 import kotlin.math.abs
 
@@ -145,12 +147,14 @@ fun CustomFoodScreen(
                     label = "Serving size",
                     value = state.servingGrams,
                     suffix = "g",
+                    error = state.servingGramsError,
                     modifier = Modifier.weight(1f),
                 ) { s -> viewModel.update { it.copy(servingGrams = s) } }
                 NumberField(
                     label = "Pieces per serving",
                     value = state.piecesPerServing,
                     suffix = "count",
+                    error = state.piecesError,
                     modifier = Modifier.weight(1f),
                 ) { s -> viewModel.update { it.copy(piecesPerServing = s) } }
             }
@@ -165,18 +169,30 @@ fun CustomFoodScreen(
                 modifier = Modifier.padding(top = 4.dp),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField("Calories", state.calories, "kcal", Modifier.weight(1f)) { s ->
+                NumberField(
+                    "Calories", state.calories, "kcal", Modifier.weight(1f),
+                    error = state.caloriesError,
+                ) { s ->
                     viewModel.update { it.copy(calories = s) }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField("Protein", state.protein, "g", Modifier.weight(1f)) { s ->
+                NumberField(
+                    "Protein", state.protein, "g", Modifier.weight(1f),
+                    error = state.nutrientError(state.protein),
+                ) { s ->
                     viewModel.update { it.copy(protein = s) }
                 }
-                NumberField("Carbs", state.carbs, "g", Modifier.weight(1f)) { s ->
+                NumberField(
+                    "Carbs", state.carbs, "g", Modifier.weight(1f),
+                    error = state.nutrientError(state.carbs),
+                ) { s ->
                     viewModel.update { it.copy(carbs = s) }
                 }
-                NumberField("Fat", state.fat, "g", Modifier.weight(1f)) { s ->
+                NumberField(
+                    "Fat", state.fat, "g", Modifier.weight(1f),
+                    error = state.nutrientError(state.fat),
+                ) { s ->
                     viewModel.update { it.copy(fat = s) }
                 }
             }
@@ -267,20 +283,20 @@ private fun NumberField(
     value: String,
     suffix: String,
     modifier: Modifier = Modifier,
+    error: String? = null,
     onChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    NumericTextField(
+        label = label,
         value = value,
+        suffix = suffix,
+        isError = error != null,
+        supportingText = error,
         onValueChange = { text ->
-            // Accept digits and a single decimal separator; reject everything else
-            // so the stored string is always parseable.
-            val cleaned = text.filter { it.isDigit() || it == '.' || it == '-' }
-            if (cleaned.count { it == '.' } <= 1) onChange(cleaned)
+            // Digits and a single decimal separator only. No clamping: an
+            // out-of-range draft stays put and shows [error] instead.
+            onChange(NumericInput.filterDecimal(text, maxIntegerDigits = 6, maxDecimals = 2))
         },
-        label = { Text(label) },
-        suffix = { Text(suffix) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = modifier,
     )
 }

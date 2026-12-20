@@ -189,6 +189,7 @@ fun MealPhotoScreen(
                             onToggleItem = viewModel::toggleItem,
                             onSelectCandidate = viewModel::selectCandidate,
                             onGrams = viewModel::setGrams,
+                            onGramsInput = viewModel::setGramsInput,
                             onMeal = viewModel::setMeal,
                             onConfirm = viewModel::confirm,
                         )

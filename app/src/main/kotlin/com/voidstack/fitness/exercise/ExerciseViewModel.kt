@@ -109,7 +109,45 @@ data class ExerciseState(
         }
 
     val canLogCardio: Boolean
-        get() = cardioMinutesValue in 0.1..1_440.0
+        get() = cardioMinutesValue in 0.1..1_440.0 && cardioMinutesError == null &&
+            cardioManualCaloriesError == null
+
+    val cardioMinutesError: String? get() = rangeError(cardioMinutes, 0.1..1_440.0, "Enter 1–1440 min")
+
+    val cardioManualCaloriesError: String?
+        get() {
+            if (cardioManualCalories.isBlank()) return null
+            val v = cardioManualCalories.toDoubleOrNull() ?: return "Enter a number"
+            return if (v in 1.0..20_000.0) null else "Enter positive kcal"
+        }
+
+    val strengthRepsError: String?
+        get() {
+            if (strengthReps.isBlank()) return null
+            val v = strengthReps.toIntOrNull() ?: return "Enter a number"
+            return if (v in 1..100) null else "Enter 1–100 reps"
+        }
+
+    val strengthWeightError: String?
+        get() {
+            if (strengthWeight.isBlank()) return null
+            val v = strengthWeight.toDoubleOrNull() ?: return "Enter a number"
+            val kg = if (unitSystem == UnitSystem.IMPERIAL) v * 0.45359237 else v
+            return if (kg in 0.0..1_000.0) null else "Too heavy"
+        }
+
+    val strengthMinutesError: String?
+        get() = rangeError(strengthMinutes, 0.1..600.0, "Enter 1–600 min")
+
+    private fun rangeError(
+        raw: String,
+        range: ClosedFloatingPointRange<Double>,
+        message: String,
+    ): String? {
+        if (raw.isBlank()) return null
+        val v = raw.toDoubleOrNull() ?: return "Enter a number"
+        return if (v in range) null else message
+    }
 
     val canAddSet: Boolean
         get() = (strengthReps.toIntOrNull() ?: 0) in 1..100 &&
@@ -120,6 +158,9 @@ data class ExerciseState(
 
     val canLogStrength: Boolean
         get() = (exercises.isNotEmpty() || currentSets.isNotEmpty()) &&
+            strengthRepsError == null &&
+            strengthWeightError == null &&
+            strengthMinutesError == null &&
             strengthMinutesValue in 0.1..600.0
 
     fun strengthSession(): StrengthSession? {

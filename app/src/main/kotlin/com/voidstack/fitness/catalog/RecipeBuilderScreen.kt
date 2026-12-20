@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.voidstack.fitness.ui.components.NumericTextField
 import com.voidstack.fitness.ui.components.formatKcal
 import com.voidstack.fitness.ui.components.formatNumber
 import kotlin.math.abs
@@ -126,21 +127,22 @@ fun RecipeBuilderScreen(
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                NumericTextField(
                     value = state.servingsText,
                     onValueChange = viewModel::setServings,
-                    label = { Text("Servings") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = "Servings",
+                    keyboardType = KeyboardType.Number,
+                    isError = state.servingsError != null,
+                    supportingText = state.servingsError,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
+                NumericTextField(
                     value = state.cookedYieldText,
                     onValueChange = viewModel::setCookedYield,
-                    label = { Text("Cooked yield (g)") },
-                    placeholder = { Text("raw weight") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    label = "Cooked yield (g)",
+                    placeholder = "raw weight",
+                    isError = state.cookedYieldError != null,
+                    supportingText = state.cookedYieldError,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -240,12 +242,12 @@ private fun IngredientRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        OutlinedTextField(
+        NumericTextField(
             value = line.gramsText,
             onValueChange = onGramsChange,
-            label = { Text("g") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            label = "g",
+            isError = line.gramsError != null,
+            supportingText = line.gramsError,
             modifier = Modifier.width(96.dp),
         )
         IconButton(onClick = onRemove) {

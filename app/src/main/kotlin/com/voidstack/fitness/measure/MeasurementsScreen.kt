@@ -40,6 +40,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voidstack.fitness.database.mapper.BodyMeasurementModel
 import com.voidstack.fitness.domain.model.UnitSystem
+import com.voidstack.fitness.ui.components.NumericTextField
 
 /**
  * Body measurements.
@@ -101,19 +102,37 @@ fun MeasurementsScreen(
                 Card {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Today", style = MaterialTheme.typography.titleMedium)
-                        MeasurementField("Neck", state.draft.neck, state.unit, viewModel::setNeck)
-                        MeasurementField("Chest", state.draft.chest, state.unit, viewModel::setChest)
-                        MeasurementField("Waist", state.draft.waist, state.unit, viewModel::setWaist)
-                        MeasurementField("Hips", state.draft.hips, state.unit, viewModel::setHips)
-                        MeasurementField("Biceps", state.draft.biceps, state.unit, viewModel::setBiceps)
-                        MeasurementField("Thighs", state.draft.thighs, state.unit, viewModel::setThighs)
-                        OutlinedTextField(
+                        MeasurementField(
+                            "Neck", state.draft.neck, state.unit,
+                            state.fieldError(state.draft.neck), viewModel::setNeck,
+                        )
+                        MeasurementField(
+                            "Chest", state.draft.chest, state.unit,
+                            state.fieldError(state.draft.chest), viewModel::setChest,
+                        )
+                        MeasurementField(
+                            "Waist", state.draft.waist, state.unit,
+                            state.fieldError(state.draft.waist), viewModel::setWaist,
+                        )
+                        MeasurementField(
+                            "Hips", state.draft.hips, state.unit,
+                            state.fieldError(state.draft.hips), viewModel::setHips,
+                        )
+                        MeasurementField(
+                            "Biceps", state.draft.biceps, state.unit,
+                            state.fieldError(state.draft.biceps), viewModel::setBiceps,
+                        )
+                        MeasurementField(
+                            "Thighs", state.draft.thighs, state.unit,
+                            state.fieldError(state.draft.thighs), viewModel::setThighs,
+                        )
+                        NumericTextField(
+                            label = "Body fat %",
                             value = state.draft.bodyFat,
+                            isError = state.bodyFatError != null,
+                            supportingText = state.bodyFatError,
                             onValueChange = viewModel::setBodyFat,
-                            label = { Text("Body fat %") },
-                            singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         )
                         Button(
                             onClick = viewModel::save,
@@ -175,14 +194,15 @@ private fun MeasurementField(
     label: String,
     value: String,
     unit: String,
+    error: String?,
     onChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    NumericTextField(
+        label = "$label ($unit)",
         value = value,
+        isError = error != null,
+        supportingText = error,
         onValueChange = onChange,
-        label = { Text("$label ($unit)") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth(),
     )
 }

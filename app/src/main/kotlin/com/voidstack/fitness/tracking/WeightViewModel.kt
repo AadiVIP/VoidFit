@@ -35,8 +35,28 @@ data class WeightState(
 
     val bodyFat: Double? get() = bodyFatInput.toDoubleOrNull()
 
+    /** Null until something has been typed; then says what is wrong with it. */
+    val weightError: String?
+        get() {
+            if (weightInput.isBlank()) return null
+            val kg = weightKg ?: return "Enter a number"
+            if (kg !in 20.0..700.0) {
+                return if (unitSystem == UnitSystem.IMPERIAL) "Enter 44–1543 lb" else "Enter 20–700 kg"
+            }
+            return null
+        }
+
+    val bodyFatError: String?
+        get() {
+            if (bodyFatInput.isBlank()) return null
+            val bf = bodyFat ?: return "Enter a number"
+            if (bf !in 1.0..75.0) return "Enter 1–75%"
+            return null
+        }
+
     val canSave: Boolean
-        get() = weightKg?.let { it in 20.0..700.0 } == true
+        get() = weightError == null && bodyFatError == null &&
+            weightKg?.let { it in 20.0..700.0 } == true
 }
 
 /**

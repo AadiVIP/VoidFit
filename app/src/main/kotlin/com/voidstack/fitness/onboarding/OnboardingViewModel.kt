@@ -21,6 +21,8 @@ import com.voidstack.fitness.domain.model.GoalType
 import com.voidstack.fitness.domain.model.Sex
 import com.voidstack.fitness.domain.model.UnitSystem
 import com.voidstack.fitness.domain.model.UserProfile
+import com.voidstack.fitness.ui.components.NumericInput
+import com.voidstack.fitness.ui.components.toDecimalOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,19 +54,24 @@ enum class OnboardingStep {
 /**
  * The wizard's full editable draft.
  *
- * Kept as flat fields rather than a nested profile + goal + macro triplet so the
- * UI can bind each control to one piece of state and the validation can reason
- * about "is everything needed for this step present" without unpacking objects.
+ * Every numeric field is stored as the *raw string the user typed*. The typed
+ * numeric getters parse that string on demand and return null when it is empty
+ * or not a number yet, and the `*Error` getters say what is wrong with it. That
+ * separation is deliberate: clamping `ageYears` in a setter is what made
+ * backspacing "18" snap to "13" and typing "8" inside "13" jump to "120".
+ *
+ * The only place a value is rewritten is when the user switches units, where the
+ * draft is reformatted from the parsed value on purpose.
  */
 data class OnboardingState(
     val step: OnboardingStep = OnboardingStep.WELCOME,
 
     // About you
     val sex: Sex = Sex.UNSPECIFIED,
-    val ageYears: Int = 30,
-    val heightCm: Double = 170.0,
-    val weightKg: Double = 70.0,
-    val bodyFatPercent: Double? = null,
+    val ageInput: String = "30",
+    val heightInput: String = "170",
+    val weightInput: String = "70",
+    val bodyFatInput: String = "",
     val unitSystem: UnitSystem = UnitSystem.METRIC,
     val activityLevel: ActivityLevel = ActivityLevel.LIGHTLY_ACTIVE,
     val formula: BmrFormula = BmrFormula.MIFFLIN_ST_JEOR,
@@ -72,19 +79,19 @@ data class OnboardingState(
     // Goal
     val goalType: GoalType = GoalType.MAINTAIN,
     val weeklyRateKg: Double = 0.0,
-    val targetWeightKg: Double? = null,
+    val targetWeightInput: String = "",
     val targetDate: LocalDate? = null,
     val useTargetDate: Boolean = false,
-    val customCalories: Int? = null,
+    val customCaloriesInput: String = "",
 
     // Macros
     val macroMode: MacroMode = MacroMode.PERCENTAGE,
     val proteinPct: Double = 30.0,
     val carbsPct: Double = 40.0,
     val fatPct: Double = 30.0,
-    val proteinGrams: Double = 150.0,
-    val carbsGrams: Double = 200.0,
-    val fatGrams: Double = 60.0,
+    val proteinGramsInput: String = "150",
+    val carbsGramsInput: String = "200",
+    val fatGramsInput: String = "60",
     val netCarbsMode: Boolean = false,
 
     // Preferences
@@ -94,14 +101,112 @@ data class OnboardingState(
     val saving: Boolean = false,
     val error: String? = null,
 ) {
+    // ------------------------------------------------- typed values (parsed)
+
+    val ageYears: Int? get() = ageInput.trim().toIntOrNull()
+
+    /** Height in centimetres, parsed from the display unit (cm or inches). */
+    val heightCm: Double? get() = heightInput.toDecimalOrNull()?.let {
+        if (unitSystem == UnitSystem.IMPERIAL) it * 2.54 else it
+    }
+
+    /** Weight in kilograms, parsed from the display unit (kg or lb). */
+    val weightKg: Double? get() = weightInput.toDecimalOrNull()?.let {
+        if (unitSystem == UnitSystem.IMPERIAL) it * 0.45359237 else it
+    }
+
+    val bodyFatPercent: Double? get() = bodyFatInput.toDecimalOrNull()
+
+    val targetWeightKg: Double? get() = targetWeightInput.toDecimalOrNull()?.let {
+        if (unitSystem == UnitSystem.IMPERIAL) it * 0.45359237 else it
+    }
+
+    val customCalories: Int? get() = customCaloriesInput.trim().toIntOrNull()
+
+    val proteinGrams: Double? get() = proteinGramsInput.toDecimalOrNull()
+    val carbsGrams: Double? get() = carbsGramsInput.toDecimalOrNull()
+    val fatGrams: Double? get() = fatGramsInput.toDecimalOrNull()
+
+    // --------------------------------------------------------- validation
+
+    /** Null when the age draft is valid; otherwise a sentence for the field. */
+    val ageError: String?
+        get() = when {
+            ageInput.isBlank() -> "Enter your age"
+            ageYears == null -> "Enter a whole number"
+            ageYears !in 13..120 -> "Age must be 13–120"
+            else -> null
+        }
+
+    val heightError: String?
+        get() {
+            if (heightInput.isBlank()) return "Enter your height"
+            val cm = heightCm ?: return "Enter a number"
+            if (cm !in 80.0..260.0) {
+                return if (unitSystem == UnitSystem.IMPERIAL) "Enter 32–102 in" else "Enter 80–260 cm"
+            }
+            return null
+        }
+
+    val weightError: String?
+        get() {
+            if (weightInput.isBlank()) return "Enter your weight"
+            val kg = weightKg ?: return "Enter a number"
+            if (kg !in 25.0..400.0) {
+                return if (unitSystem == UnitSystem.IMPERIAL) "Enter 55–882 lb" else "Enter 25–400 kg"
+            }
+            return null
+        }
+
+    /** Body fat is optional: blank is valid and means "not provided". */
+    val bodyFatError: String?
+        get() {
+            if (bodyFatInput.isBlank()) return null
+            val bf = bodyFatPercent ?: return "Enter a number"
+            if (bf !in 1.0..70.0) return "Enter 1–70%"
+            return null
+        }
+
+    /** Only applies while a target weight is actually in use. */
+    val targetWeightError: String?
+        get() {
+            if (!useTargetDate) return null
+            if (targetWeightInput.isBlank()) return "Enter a target weight"
+            val kg = targetWeightKg ?: return "Enter a number"
+            if (kg !in 25.0..400.0) {
+                return if (unitSystem == UnitSystem.IMPERIAL) "Enter 55–882 lb" else "Enter 25–400 kg"
+            }
+            return null
+        }
+
+    /** Optional: blank means the calculator picks the target. */
+    val customCaloriesError: String?
+        get() {
+            if (customCaloriesInput.isBlank()) return null
+            val kcal = customCalories ?: return "Enter a number"
+            if (kcal !in 800..10_000) return "Enter 800–10,000 kcal"
+            return null
+        }
+
+    val proteinGramsError: String? get() = gramError(proteinGramsInput, "protein")
+    val carbsGramsError: String? get() = gramError(carbsGramsInput, "carbs")
+    val fatGramsError: String? get() = gramError(fatGramsInput, "fat")
+
+    private fun gramError(input: String, name: String): String? {
+        if (input.isBlank()) return "Enter $name grams"
+        val grams = input.toDecimalOrNull() ?: return "Enter a number"
+        if (grams <= 0.0 || grams > 1000.0) return "Enter 1–1000 g"
+        return null
+    }
+
     /** Live plan preview, recomputed whenever a relevant field changes. */
     val previewProfile: UserProfile
         get() = UserProfile(
             sex = sex,
-            ageYears = ageYears,
-            heightCm = heightCm,
-            weightKg = weightKg,
-            bodyFatPercent = bodyFatPercent,
+            ageYears = ageYears ?: 30,
+            heightCm = heightCm ?: 170.0,
+            weightKg = weightKg ?: 70.0,
+            bodyFatPercent = bodyFatPercent?.takeIf { it in 1.0..70.0 },
             activityLevel = activityLevel,
             preferredFormula = formula,
             unitSystem = unitSystem,
@@ -111,9 +216,9 @@ data class OnboardingState(
         get() = GoalRequest(
             goalType = goalType,
             weeklyRate = WeeklyRate(weeklyRateKg),
-            targetWeightKg = targetWeightKg.takeIf { useTargetDate },
+            targetWeightKg = targetWeightKg.takeIf { useTargetDate && targetWeightError == null },
             targetDate = targetDate.takeIf { useTargetDate },
-            customCalories = customCalories,
+            customCalories = customCalories?.takeIf { customCaloriesError == null },
         )
 
     /** Macro split normalised from the three percentage fields. */
@@ -133,18 +238,18 @@ data class OnboardingState(
     fun canAdvance(): Boolean = when (step) {
         OnboardingStep.WELCOME -> true
         OnboardingStep.ABOUT_YOU ->
-            ageYears in 13..120 && heightCm in 80.0..260.0 && weightKg in 25.0..400.0
+            ageError == null && heightError == null && weightError == null && bodyFatError == null
         OnboardingStep.ACTIVITY -> true
         OnboardingStep.GOAL -> when {
+            customCaloriesError != null -> false
             goalType == GoalType.MAINTAIN -> true
-            customCalories != null -> true
-            useTargetDate -> targetWeightKg != null && targetDate != null
+            useTargetDate -> targetWeightError == null && targetDate != null
             else -> true
         }
         OnboardingStep.MACROS -> if (macroMode == MacroMode.PERCENTAGE) {
             percentSum > 0.0
         } else {
-            proteinGrams > 0 && carbsGrams > 0 && fatGrams > 0
+            proteinGramsError == null && carbsGramsError == null && fatGramsError == null
         }
         OnboardingStep.REVIEW -> true
     }
@@ -207,17 +312,90 @@ class OnboardingViewModel @Inject constructor(
 
     fun setSex(value: Sex) = _state.update { it.copy(sex = value) }
 
-    fun setAge(value: Int) = _state.update { it.copy(ageYears = value.coerceIn(13, 120)) }
+    // ------------------------------------------------------- raw text edits
+    //
+    // These filter illegal characters and cap length — nothing else. Out-of-range
+    // input is kept exactly as typed and surfaces through the *Error getters, so
+    // a user can backspace to empty or pass through "1" on the way to "18".
 
-    fun setHeightCm(value: Double) = _state.update { it.copy(heightCm = value.coerceIn(80.0, 260.0)) }
-
-    fun setWeightKg(value: Double) = _state.update { it.copy(weightKg = value.coerceIn(25.0, 400.0)) }
-
-    fun setBodyFat(value: Double?) = _state.update {
-        it.copy(bodyFatPercent = value?.takeIf { bf -> bf > 0.0 && bf < 70.0 })
+    fun setAgeInput(value: String) = _state.update {
+        it.copy(ageInput = NumericInput.filterInteger(value, maxDigits = 3))
     }
 
-    fun setUnitSystem(value: UnitSystem) = _state.update { it.copy(unitSystem = value) }
+    fun setHeightInput(value: String) = _state.update {
+        it.copy(heightInput = NumericInput.filterDecimal(value, maxIntegerDigits = 3, maxDecimals = 1))
+    }
+
+    fun setWeightInput(value: String) = _state.update {
+        it.copy(weightInput = NumericInput.filterDecimal(value, maxIntegerDigits = 3, maxDecimals = 1))
+    }
+
+    fun setBodyFatInput(value: String) = _state.update {
+        it.copy(bodyFatInput = NumericInput.filterDecimal(value, maxIntegerDigits = 3, maxDecimals = 1))
+    }
+
+    fun setTargetWeightInput(value: String) = _state.update {
+        it.copy(targetWeightInput = NumericInput.filterDecimal(value, maxIntegerDigits = 3, maxDecimals = 1))
+    }
+
+    fun setCustomCaloriesInput(value: String) = _state.update {
+        it.copy(
+            customCaloriesInput = NumericInput.filterInteger(value, maxDigits = 5),
+            useTargetDate = false,
+        )
+    }
+
+    fun setProteinGramsInput(value: String) = _state.update {
+        it.copy(proteinGramsInput = NumericInput.filterDecimal(value, maxIntegerDigits = 4, maxDecimals = 1))
+    }
+
+    fun setCarbsGramsInput(value: String) = _state.update {
+        it.copy(carbsGramsInput = NumericInput.filterDecimal(value, maxIntegerDigits = 4, maxDecimals = 1))
+    }
+
+    fun setFatGramsInput(value: String) = _state.update {
+        it.copy(fatGramsInput = NumericInput.filterDecimal(value, maxIntegerDigits = 4, maxDecimals = 1))
+    }
+
+    // ----------------------------------------------- typed-value conveniences
+    //
+    // Used by tests and by the edit-profile prefill path. They seed the raw draft
+    // without clamping; validation is still the state's job.
+
+    fun setAge(value: Int) = _state.update { it.copy(ageInput = value.toString()) }
+
+    fun setHeightCm(value: Double) = _state.update { current ->
+        current.copy(heightInput = formatHeight(value, current.unitSystem))
+    }
+
+    fun setWeightKg(value: Double) = _state.update { current ->
+        current.copy(weightInput = formatWeight(value, current.unitSystem))
+    }
+
+    fun setBodyFat(value: Double?) = _state.update {
+        it.copy(bodyFatInput = value?.let { v -> NumericInput.format(v, 1) }.orEmpty())
+    }
+
+    /**
+     * Switches the display unit and reformats the height/weight drafts from their
+     * parsed values. If a draft is mid-edit and unparseable, the text is left
+     * alone — the switch is explicit, not a reason to discard what was typed.
+     */
+    fun setUnitSystem(value: UnitSystem) = _state.update { current ->
+        if (value == current.unitSystem) return@update current
+        val cm = current.heightCm
+        val kg = current.weightKg
+        val targetKg = current.targetWeightKg
+        current.copy(
+            unitSystem = value,
+            heightInput = cm?.let { formatHeight(it, value) } ?: current.heightInput,
+            weightInput = kg?.let { formatWeight(it, value) } ?: current.weightInput,
+            targetWeightInput = when {
+                targetKg != null -> formatWeight(targetKg, value)
+                else -> current.targetWeightInput
+            },
+        )
+    }
 
     fun setActivity(value: ActivityLevel) = _state.update { it.copy(activityLevel = value) }
 
@@ -234,22 +412,26 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun setWeeklyRate(value: Double) = _state.update {
-        it.copy(weeklyRateKg = value, useTargetDate = false, customCalories = null)
+        it.copy(weeklyRateKg = value, useTargetDate = false, customCaloriesInput = "")
     }
 
-    fun setTargetWeight(value: Double?) = _state.update { it.copy(targetWeightKg = value) }
+    fun setTargetWeight(value: Double?) = _state.update { current ->
+        current.copy(
+            targetWeightInput = value?.let { formatWeight(it, current.unitSystem) }.orEmpty(),
+        )
+    }
 
     fun setTargetDate(value: LocalDate?) = _state.update { it.copy(targetDate = value) }
 
     fun setUseTargetDate(enabled: Boolean) = _state.update {
         it.copy(
             useTargetDate = enabled,
-            customCalories = if (enabled) null else it.customCalories,
+            customCaloriesInput = if (enabled) "" else it.customCaloriesInput,
         )
     }
 
     fun setCustomCalories(value: Int?) = _state.update {
-        it.copy(customCalories = value?.takeIf { c -> c > 0 }, useTargetDate = false)
+        it.copy(customCaloriesInput = value?.toString().orEmpty(), useTargetDate = false)
     }
 
     fun setMacroMode(value: MacroMode) = _state.update { it.copy(macroMode = value) }
@@ -296,9 +478,15 @@ class OnboardingViewModel @Inject constructor(
         )
     }
 
-    fun setProteinGrams(value: Double) = _state.update { it.copy(proteinGrams = value.coerceAtLeast(0.0)) }
-    fun setCarbsGrams(value: Double) = _state.update { it.copy(carbsGrams = value.coerceAtLeast(0.0)) }
-    fun setFatGrams(value: Double) = _state.update { it.copy(fatGrams = value.coerceAtLeast(0.0)) }
+    fun setProteinGrams(value: Double) = _state.update {
+        it.copy(proteinGramsInput = NumericInput.format(value, 1))
+    }
+    fun setCarbsGrams(value: Double) = _state.update {
+        it.copy(carbsGramsInput = NumericInput.format(value, 1))
+    }
+    fun setFatGrams(value: Double) = _state.update {
+        it.copy(fatGramsInput = NumericInput.format(value, 1))
+    }
 
     fun setNetCarbs(enabled: Boolean) = _state.update { it.copy(netCarbsMode = enabled) }
 
@@ -317,14 +505,21 @@ class OnboardingViewModel @Inject constructor(
         val fromGrams = s.macroMode == MacroMode.GRAMS
         val macros = if (fromGrams) {
             runCatching {
-                MacroCalculator.fromGrams(s.proteinGrams, s.carbsGrams, s.fatGrams)
+                MacroCalculator.fromGrams(
+                    s.proteinGrams ?: 0.0,
+                    s.carbsGrams ?: 0.0,
+                    s.fatGrams ?: 0.0,
+                )
             }.getOrElse {
                 MacroCalculator.fromPercentages(plan.targetKcal, s.macroSplit)
             }
         } else {
             MacroCalculator.fromPercentages(plan.targetKcal, s.macroSplit)
         }
-        val bmi = com.voidstack.fitness.domain.calc.EnergyCalculator.bmi(s.weightKg, s.heightCm)
+        val bmi = com.voidstack.fitness.domain.calc.EnergyCalculator.bmi(
+            s.weightKg ?: 70.0,
+            s.heightCm ?: 170.0,
+        )
         return OnboardingPreview(
             plan = plan,
             macros = macros,
@@ -388,31 +583,43 @@ class OnboardingViewModel @Inject constructor(
     fun UserSettings.toState(): OnboardingState = OnboardingState(
         step = OnboardingStep.WELCOME,
         sex = profile.sex,
-        ageYears = profile.ageYears,
-        heightCm = profile.heightCm,
-        weightKg = profile.weightKg,
-        bodyFatPercent = profile.bodyFatPercent,
+        ageInput = profile.ageYears.toString(),
+        heightInput = formatHeight(profile.heightCm, profile.unitSystem),
+        weightInput = formatWeight(profile.weightKg, profile.unitSystem),
+        bodyFatInput = profile.bodyFatPercent?.let { NumericInput.format(it, 1) }.orEmpty(),
         unitSystem = profile.unitSystem,
         activityLevel = profile.activityLevel,
         formula = profile.preferredFormula,
         goalType = goalType,
         weeklyRateKg = weeklyRateKg,
-        targetWeightKg = targetWeightKg,
+        targetWeightInput = targetWeightKg?.let { formatWeight(it, profile.unitSystem) }.orEmpty(),
         targetDate = targetDate,
         useTargetDate = targetWeightKg != null && targetDate != null,
-        customCalories = customCalorieTarget,
+        customCaloriesInput = customCalorieTarget?.toString().orEmpty(),
         macroMode = macroMode,
         proteinPct = macroSplit.protein * 100.0,
         carbsPct = macroSplit.carbs * 100.0,
         fatPct = macroSplit.fat * 100.0,
-        proteinGrams = proteinGrams ?: 150.0,
-        carbsGrams = carbsGrams ?: 200.0,
-        fatGrams = fatGrams ?: 60.0,
+        proteinGramsInput = NumericInput.format(proteinGrams ?: 150.0, 1),
+        carbsGramsInput = NumericInput.format(carbsGrams ?: 200.0, 1),
+        fatGramsInput = NumericInput.format(fatGrams ?: 60.0, 1),
         netCarbsMode = netCarbsMode,
         exerciseCreditMode = exerciseCreditMode,
         waterGoalMl = waterGoalMl,
     )
 }
+
+/** Formats a height in cm into the draft string for the active unit system. */
+internal fun formatHeight(cm: Double, unitSystem: UnitSystem): String = NumericInput.format(
+    if (unitSystem == UnitSystem.IMPERIAL) cm / 2.54 else cm,
+    decimals = 1,
+)
+
+/** Formats a weight in kg into the draft string for the active unit system. */
+internal fun formatWeight(kg: Double, unitSystem: UnitSystem): String = NumericInput.format(
+    if (unitSystem == UnitSystem.IMPERIAL) kg / 0.45359237 else kg,
+    decimals = 1,
+)
 
 /** Which macro a slider is editing. */
 enum class MacroAxis { PROTEIN, CARBS, FAT }

@@ -9,6 +9,8 @@ import com.voidstack.fitness.domain.ai.AiResult
 import com.voidstack.fitness.domain.model.Nutrients
 import com.voidstack.fitness.domain.parse.ParsedFoodMention
 import com.voidstack.fitness.domain.parse.VoiceFoodParser
+import com.voidstack.fitness.ui.components.NumericInput
+import com.voidstack.fitness.ui.components.toDecimalOrNull
 
 /**
  * One AI draft after local matching.
@@ -24,6 +26,8 @@ data class AiReviewItem(
     val selectedIndex: Int = 0,
     val include: Boolean = true,
     val grams: Double,
+    /** Raw text of the grams field; [grams] is the parsed value behind it. */
+    val gramsInput: String = NumericInput.format(grams, 1),
     /** Nutrition override when using the model's estimate instead of a match. */
     val estimate: Nutrients? = null,
 ) {
@@ -32,6 +36,15 @@ data class AiReviewItem(
 
     /** True when the row will be logged from the AI estimate, not the database. */
     val usingEstimate: Boolean get() = !hasMatch && estimate != null
+
+    /** Null when the grams draft is usable; otherwise what to show under it. */
+    val gramsError: String?
+        get() {
+            if (!(hasMatch || usingEstimate)) return null
+            if (gramsInput.isBlank()) return "Enter grams"
+            val parsed = gramsInput.toDecimalOrNull() ?: return "Enter a number"
+            return if (parsed in 1.0..100_000.0) null else "Enter at least 1 g"
+        }
 
     /** kcal for the current grams, from the match or the estimate. */
     val calories: Double
@@ -87,10 +100,12 @@ class AiFoodResolver(
             } else {
                 null
             }
+            val clampedGrams = grams.coerceIn(1.0, 10_000.0)
             AiReviewItem(
                 draft = draft,
                 candidates = hits,
-                grams = grams.coerceIn(1.0, 10_000.0),
+                grams = clampedGrams,
+                gramsInput = NumericInput.format(clampedGrams, 1),
                 estimate = estimate,
             )
         }

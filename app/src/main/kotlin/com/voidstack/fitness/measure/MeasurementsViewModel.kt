@@ -53,9 +53,31 @@ data class MeasurementsState(
         latest?.let { last -> rows.filter { it.date < last.date && selector(it) != null }
             .maxByOrNull { it.date } }
 
-    val canSave: Boolean get() = listOf(
-        draft.neck, draft.chest, draft.waist, draft.hips, draft.biceps, draft.thighs, draft.bodyFat,
-    ).any { it.toDoubleOrNull()?.let { v -> v > 0.0 } == true }
+    /** Null while blank; otherwise whether the typed tape measurement is usable. */
+    fun fieldError(raw: String): String? {
+        if (raw.isBlank()) return null
+        val v = raw.toDoubleOrNull() ?: return "Enter a number"
+        return if (v > 0.0) null else "Enter a number above 0"
+    }
+
+    val bodyFatError: String?
+        get() {
+            if (draft.bodyFat.isBlank()) return null
+            val v = draft.bodyFat.toDoubleOrNull() ?: return "Enter a number"
+            if (v !in 1.0..75.0) return "Enter 1–75%"
+            return null
+        }
+
+    val canSave: Boolean
+        get() {
+            if (bodyFatError != null) return false
+            val fields = listOf(
+                draft.neck, draft.chest, draft.waist,
+                draft.hips, draft.biceps, draft.thighs,
+            )
+            if (fields.any { fieldError(it) != null }) return false
+            return fields.any { it.toDoubleOrNull()?.let { v -> v > 0.0 } == true }
+        }
 }
 
 /**

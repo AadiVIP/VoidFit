@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voidstack.fitness.database.mapper.ThemeMode
 import com.voidstack.fitness.domain.calc.ExerciseCreditMode
 import com.voidstack.fitness.goals.DEFAULT_MEALS
+import com.voidstack.fitness.ui.components.NumericTextField
 import com.voidstack.fitness.ui.components.formatKcal
 import com.voidstack.fitness.ui.components.formatNumber
 import kotlinx.datetime.DayOfWeek
@@ -514,17 +515,26 @@ private fun WaterGoalDialog(
     onSave: (Int) -> Unit,
 ) {
     var text by remember { mutableStateOf(currentMl.toString()) }
+    val parsed = text.toIntOrNull()
+    val waterError = when {
+        text.isBlank() -> null
+        parsed == null -> "Enter a number"
+        parsed !in 250..8000 -> "Enter 250–8000 ml"
+        else -> null
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Daily water goal") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                NumericTextField(
                     value = text,
-                    onValueChange = { input -> text = input.filter(Char::isDigit) },
-                    label = { Text("Millilitres") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    onValueChange = { input -> text = input.filter(Char::isDigit).take(5) },
+                    label = "Millilitres",
+                    keyboardType = KeyboardType.Number,
+                    isError = waterError != null,
+                    supportingText = waterError,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(1500, 2000, 2500, 3000, 3500).forEach { preset ->
@@ -539,8 +549,8 @@ private fun WaterGoalDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { text.toIntOrNull()?.let(onSave) },
-                enabled = text.toIntOrNull()?.let { it in 250..8000 } == true,
+                onClick = { parsed?.let(onSave) },
+                enabled = waterError == null && parsed != null && parsed in 250..8000,
             ) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

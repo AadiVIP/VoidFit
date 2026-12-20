@@ -67,12 +67,14 @@ fun AiReviewSheet(
     onToggleItem: (Int) -> Unit,
     onSelectCandidate: (Int, Int) -> Unit,
     onGrams: (Int, Double) -> Unit,
+    onGramsInput: (Int, String) -> Unit,
     onMeal: (String) -> Unit,
     onConfirm: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val included = items.filter { it.include && (it.hasMatch || it.usingEstimate) }
     val totalKcal = included.sumOf { it.calories }
+    val hasInvalidGrams = included.any { it.gramsError != null }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -122,6 +124,7 @@ fun AiReviewSheet(
                     onToggle = { onToggleItem(index) },
                     onSelect = { candidateIndex -> onSelectCandidate(index, candidateIndex) },
                     onGrams = { grams -> onGrams(index, grams) },
+                    onGramsInput = { text -> onGramsInput(index, text) },
                 )
             }
 
@@ -148,7 +151,7 @@ fun AiReviewSheet(
 
             Button(
                 onClick = onConfirm,
-                enabled = included.isNotEmpty(),
+                enabled = included.isNotEmpty() && !hasInvalidGrams,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Filled.Check, contentDescription = null)
@@ -168,11 +171,12 @@ private fun ReviewRow(
     onToggle: () -> Unit,
     onSelect: (Int) -> Unit,
     onGrams: (Double) -> Unit,
+    onGramsInput: (String) -> Unit,
 ) {
     // The slider edits roughly portion-sized ranges; the text field handles the
-    // precise case. Coupling them means the slider never fights the keyboard.
+    // precise case. The raw draft lives in [AiReviewItem.gramsInput] so a
+    // half-typed value like "0." is never rewritten by a recomposition.
     var showSlider by remember { mutableStateOf(false) }
-    var gramsText by remember(item.grams) { mutableStateOf(formatNumber(item.grams, 0)) }
 
     Card(
         colors = CardDefaults.cardColors(
@@ -251,15 +255,12 @@ private fun ReviewRow(
 
             if (item.include && (item.hasMatch || item.usingEstimate)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = gramsText,
-                        onValueChange = { input ->
-                            gramsText = input
-                            input.toDoubleOrNull()?.let(onGrams)
-                        },
-                        label = { Text("Grams") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    com.voidstack.fitness.ui.components.NumericTextField(
+                        label = "Grams",
+                        value = item.gramsInput,
+                        isError = item.gramsError != null,
+                        supportingText = item.gramsError,
+                        onValueChange = onGramsInput,
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(8.dp))
@@ -271,10 +272,7 @@ private fun ReviewRow(
                 if (showSlider) {
                     Slider(
                         value = item.grams.toFloat().coerceIn(5f, 800f),
-                        onValueChange = { value ->
-                            gramsText = formatNumber(value.toDouble(), 0)
-                            onGrams(value.toDouble())
-                        },
+                        onValueChange = { value -> onGrams(value.toDouble()) },
                         valueRange = 5f..800f,
                         onValueChangeFinished = { showSlider = false },
                     )

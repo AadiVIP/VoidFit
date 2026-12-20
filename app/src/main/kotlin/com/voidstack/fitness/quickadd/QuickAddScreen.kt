@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voidstack.fitness.goals.DEFAULT_MEALS
+import com.voidstack.fitness.ui.components.NumericTextField
 import com.voidstack.fitness.ui.components.formatKcal
 
 /**
@@ -131,31 +132,43 @@ fun QuickAddScreen(
             )
 
             if (state.mode == QuickAddMode.CALORIES) {
-                OutlinedTextField(
+                NumericTextField(
                     value = state.calories,
                     onValueChange = viewModel::setCalories,
-                    label = { Text("Calories") },
-                    suffix = { Text("kcal") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = "Calories",
+                    suffix = "kcal",
+                    keyboardType = KeyboardType.Number,
+                    isError = state.caloriesError != null,
+                    supportingText = state.caloriesError,
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MacroField("Protein", state.protein, Modifier.weight(1f)) { viewModel.setProtein(it) }
-                    MacroField("Carbs", state.carbs, Modifier.weight(1f)) { viewModel.setCarbs(it) }
-                    MacroField("Fat", state.fat, Modifier.weight(1f)) { viewModel.setFat(it) }
+                    MacroField(
+                        "Protein", state.protein, viewModel::setProtein,
+                        error = state.proteinError,
+                        modifier = Modifier.weight(1f),
+                    )
+                    MacroField(
+                        "Carbs", state.carbs, viewModel::setCarbs,
+                        error = state.carbsError,
+                        modifier = Modifier.weight(1f),
+                    )
+                    MacroField(
+                        "Fat", state.fat, viewModel::setFat,
+                        error = state.fatError,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                OutlinedTextField(
+                NumericTextField(
                     value = state.calories,
                     onValueChange = viewModel::setCalories,
-                    label = { Text("Calories (optional)") },
-                    suffix = { Text("kcal") },
-                    supportingText = {
-                        Text("Left blank, it is derived from the macros.")
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    label = "Calories (optional)",
+                    suffix = "kcal",
+                    keyboardType = KeyboardType.Number,
+                    isError = state.caloriesError != null,
+                    supportingText = state.caloriesError
+                        ?: "Left blank, it is derived from the macros.",
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -178,16 +191,17 @@ fun QuickAddScreen(
 private fun MacroField(
     label: String,
     value: String,
-    modifier: Modifier = Modifier,
     onChange: (String) -> Unit,
+    error: String? = null,
+    modifier: Modifier = Modifier,
 ) {
-    OutlinedTextField(
+    NumericTextField(
         value = value,
         onValueChange = onChange,
-        label = { Text(label) },
-        suffix = { Text("g") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        label = label,
+        suffix = "g",
+        isError = error != null,
+        supportingText = error,
         modifier = modifier,
     )
 }

@@ -8,6 +8,8 @@ import com.voidstack.fitness.diary.DiaryRepository
 import com.voidstack.fitness.diary.timestampFor
 import com.voidstack.fitness.quickadd.hourOfDay
 import com.voidstack.fitness.quickadd.minuteOfHour
+import com.voidstack.fitness.ui.components.NumericInput
+import com.voidstack.fitness.ui.components.toDecimalOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +38,8 @@ data class AiCaptureState(
     val date: LocalDate,
 ) {
     val readyToSave: Boolean
-        get() = items.any { it.include && (it.hasMatch || it.usingEstimate) }
+        get() = items.any { it.include && (it.hasMatch || it.usingEstimate) && it.gramsError == null } &&
+            items.none { it.include && (it.hasMatch || it.usingEstimate) && it.gramsError != null }
 
     val totalCalories: Double
         get() = items.filter { it.include && (it.hasMatch || it.usingEstimate) }
@@ -91,8 +94,18 @@ class AiCaptureViewModel @Inject constructor(
         )
     }
 
+    /** Raw grams-field input: keeps the draft and parses it without clamping. */
+    fun setGramsInput(index: Int, raw: String) = updateItem(index) { item ->
+        val filtered = NumericInput.filterDecimal(raw, maxIntegerDigits = 6, maxDecimals = 1)
+        item.copy(
+            gramsInput = filtered,
+            grams = filtered.toDecimalOrNull() ?: 0.0,
+        )
+    }
+
+    /** Slider / preset path — updates both the number and its draft text. */
     fun setGrams(index: Int, grams: Double) = updateItem(index) {
-        it.copy(grams = grams.coerceIn(1.0, 10_000.0))
+        it.copy(grams = grams, gramsInput = NumericInput.format(grams, 1))
     }
 
     /** Encodes and sends a captured photo. */

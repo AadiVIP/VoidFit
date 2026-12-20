@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voidstack.fitness.database.mapper.ExerciseLogModel
 import com.voidstack.fitness.domain.calc.ActivityIntensity
 import com.voidstack.fitness.domain.model.UnitSystem
+import com.voidstack.fitness.ui.components.NumericTextField
 import com.voidstack.fitness.ui.components.formatNumber
 import kotlin.math.roundToInt
 
@@ -249,21 +250,21 @@ private fun CardioForm(state: ExerciseState, viewModel: ExerciseViewModel) {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            NumericTextField(
                 value = state.cardioMinutes,
                 onValueChange = viewModel::setCardioMinutes,
-                label = { Text("Minutes") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                label = "Minutes",
+                isError = state.cardioMinutesError != null,
+                supportingText = state.cardioMinutesError,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
+            NumericTextField(
                 value = state.cardioManualCalories,
                 onValueChange = viewModel::setCardioManualCalories,
-                label = { Text("Override kcal") },
-                placeholder = { Text("optional") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                label = "Override kcal",
+                placeholder = "optional",
+                isError = state.cardioManualCaloriesError != null,
+                supportingText = state.cardioManualCaloriesError,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -299,20 +300,21 @@ private fun StrengthForm(state: ExerciseState, viewModel: ExerciseViewModel) {
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            NumericTextField(
                 value = state.strengthReps,
                 onValueChange = viewModel::setStrengthReps,
-                label = { Text("Reps") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                label = "Reps",
+                keyboardType = KeyboardType.Number,
+                isError = state.strengthRepsError != null,
+                supportingText = state.strengthRepsError,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
+            NumericTextField(
                 value = state.strengthWeight,
                 onValueChange = viewModel::setStrengthWeight,
-                label = { Text("Weight ($unit)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                label = "Weight ($unit)",
+                isError = state.strengthWeightError != null,
+                supportingText = state.strengthWeightError,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -358,12 +360,12 @@ private fun StrengthForm(state: ExerciseState, viewModel: ExerciseViewModel) {
         }
 
         HorizontalDivider()
-        OutlinedTextField(
+        NumericTextField(
             value = state.strengthMinutes,
             onValueChange = viewModel::setStrengthMinutes,
-            label = { Text("Session minutes") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            label = "Session minutes",
+            isError = state.strengthMinutesError != null,
+            supportingText = state.strengthMinutesError,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(

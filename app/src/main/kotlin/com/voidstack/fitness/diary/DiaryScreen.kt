@@ -61,8 +61,10 @@ import com.voidstack.fitness.database.mapper.DiaryEntryModel
 import com.voidstack.fitness.diary.model.DiaryMealSection
 import com.voidstack.fitness.goals.DEFAULT_MEALS
 import com.voidstack.fitness.onboarding.toUtcLocalDate
+import com.voidstack.fitness.ui.components.NumericTextField
 import com.voidstack.fitness.ui.components.formatKcal
 import com.voidstack.fitness.ui.components.formatNumber
+import androidx.compose.ui.text.input.KeyboardType
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -483,35 +485,52 @@ private fun TimeDialog(
         .toLocalDateTime(TimeZone.currentSystemDefault())
     var hour by remember { mutableStateOf(local.hour.toString()) }
     var minute by remember { mutableStateOf(local.minute.toString()) }
+    val hourError = when {
+        hour.isBlank() -> "Required"
+        hour.toIntOrNull() !in 0..23 -> "0–23"
+        else -> null
+    }
+    val minuteError = when {
+        minute.isBlank() -> "Required"
+        minute.toIntOrNull() !in 0..59 -> "0–59"
+        else -> null
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Time eaten") },
         text = {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                NumericTextField(
                     value = hour,
                     onValueChange = { hour = it.filter(Char::isDigit).take(2) },
-                    label = { Text("Hour") },
+                    label = "Hour",
+                    keyboardType = KeyboardType.Number,
+                    isError = hourError != null,
+                    supportingText = hourError,
                     modifier = Modifier.weight(1f),
-                    singleLine = true,
                 )
-                OutlinedTextField(
+                NumericTextField(
                     value = minute,
                     onValueChange = { minute = it.filter(Char::isDigit).take(2) },
-                    label = { Text("Minute") },
+                    label = "Minute",
+                    keyboardType = KeyboardType.Number,
+                    isError = minuteError != null,
+                    supportingText = minuteError,
                     modifier = Modifier.weight(1f),
-                    singleLine = true,
                 )
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    val h = hour.toIntOrNull()?.coerceIn(0, 23) ?: 0
-                    val m = minute.toIntOrNull()?.coerceIn(0, 59) ?: 0
-                    onConfirm(h, m)
+                    val h = hour.toIntOrNull()
+                    val m = minute.toIntOrNull()
+                    if (h != null && m != null && hourError == null && minuteError == null) {
+                        onConfirm(h, m)
+                    }
                 },
+                enabled = hourError == null && minuteError == null,
             ) { Text("Set") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

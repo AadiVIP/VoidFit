@@ -65,6 +65,7 @@ import com.voidstack.fitness.domain.model.ActivityLevel
 import com.voidstack.fitness.domain.model.BmrFormula
 import com.voidstack.fitness.domain.model.GoalType
 import com.voidstack.fitness.domain.model.Sex
+import com.voidstack.fitness.ui.components.NumericTextField
 import com.voidstack.fitness.ui.components.formatNumber
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.abs
@@ -234,11 +235,15 @@ private fun AboutYouStep(state: OnboardingState, vm: OnboardingViewModel) {
             }
         }
 
-        NumericField(
+        NumericTextField(
             label = "Age",
-            value = state.ageYears.toString(),
+            value = state.ageInput,
             suffix = "years",
-            onValueChange = { it.toIntOrNull()?.let(vm::setAge) },
+            keyboardType = KeyboardType.Number,
+            isError = state.ageError != null,
+            supportingText = state.ageError,
+            onValueChange = vm::setAgeInput,
+            modifier = Modifier.fillMaxWidth(),
         )
 
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -254,39 +259,34 @@ private fun AboutYouStep(state: OnboardingState, vm: OnboardingViewModel) {
             }
         }
 
-        if (state.unitSystem == com.voidstack.fitness.domain.model.UnitSystem.METRIC) {
-            NumericField(
-                label = "Height",
-                value = formatNumber(state.heightCm, 0),
-                suffix = "cm",
-                onValueChange = { it.toDoubleOrNull()?.let(vm::setHeightCm) },
-            )
-            NumericField(
-                label = "Weight",
-                value = formatNumber(state.weightKg, 1),
-                suffix = "kg",
-                onValueChange = { it.toDoubleOrNull()?.let(vm::setWeightKg) },
-            )
-        } else {
-            NumericField(
-                label = "Height",
-                value = formatNumber(state.heightCm / 2.54, 1),
-                suffix = "in",
-                onValueChange = { it.toDoubleOrNull()?.let { inches -> vm.setHeightCm(inches * 2.54) } },
-            )
-            NumericField(
-                label = "Weight",
-                value = formatNumber(state.weightKg * 2.20462, 1),
-                suffix = "lb",
-                onValueChange = { it.toDoubleOrNull()?.let { lb -> vm.setWeightKg(lb / 2.20462) } },
-            )
-        }
+        val imperial = state.unitSystem == com.voidstack.fitness.domain.model.UnitSystem.IMPERIAL
+        NumericTextField(
+            label = "Height",
+            value = state.heightInput,
+            suffix = if (imperial) "in" else "cm",
+            isError = state.heightError != null,
+            supportingText = state.heightError,
+            onValueChange = vm::setHeightInput,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        NumericTextField(
+            label = "Weight",
+            value = state.weightInput,
+            suffix = if (imperial) "lb" else "kg",
+            isError = state.weightError != null,
+            supportingText = state.weightError,
+            onValueChange = vm::setWeightInput,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
-        NumericField(
+        NumericTextField(
             label = "Body fat % (optional)",
-            value = state.bodyFatPercent?.let { formatNumber(it, 1) } ?: "",
+            value = state.bodyFatInput,
             suffix = "%",
-            onValueChange = { text -> vm.setBodyFat(text.toDoubleOrNull()) },
+            isError = state.bodyFatError != null,
+            supportingText = state.bodyFatError,
+            onValueChange = vm::setBodyFatInput,
+            modifier = Modifier.fillMaxWidth(),
         )
         Text(
             text = "Body fat unlocks the Katch-McArdle equation, which is more accurate when " +
@@ -301,12 +301,13 @@ private fun AboutYouStep(state: OnboardingState, vm: OnboardingViewModel) {
                 FormulaRow(
                     formula = formula,
                     selected = state.formula == formula,
-                    enabled = formula != BmrFormula.KATCH_MCARDLE || state.bodyFatPercent != null,
+                    enabled = formula != BmrFormula.KATCH_MCARDLE ||
+                        (state.bodyFatPercent?.let { it in 1.0..70.0 } == true),
                     onClick = { vm.setFormula(formula) },
                 )
             }
         }
-        if (state.ageYears < 18) {
+        if (state.ageYears?.let { it < 18 } == true) {
             InfoNote(
                 "Under 18, the Schofield paediatric equation is used automatically, " +
                     "and weight-loss targets are not generated.",
@@ -406,11 +407,14 @@ private fun GoalStep(state: OnboardingState, vm: OnboardingViewModel) {
                 Switch(checked = state.useTargetDate, onCheckedChange = vm::setUseTargetDate)
             }
             if (state.useTargetDate) {
-                NumericField(
+                NumericTextField(
                     label = "Target weight",
-                    value = state.targetWeightKg?.let { formatNumber(it, 1) } ?: "",
-                    suffix = "kg",
-                    onValueChange = { it.toDoubleOrNull()?.let(vm::setTargetWeight) },
+                    value = state.targetWeightInput,
+                    suffix = if (state.unitSystem == com.voidstack.fitness.domain.model.UnitSystem.IMPERIAL) "lb" else "kg",
+                    isError = state.targetWeightError != null,
+                    supportingText = state.targetWeightError,
+                    onValueChange = vm::setTargetWeightInput,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 DateField(
                     label = "Target date",
@@ -436,13 +440,15 @@ private fun GoalStep(state: OnboardingState, vm: OnboardingViewModel) {
             }
         }
 
-        NumericField(
+        NumericTextField(
             label = "Or set calories manually (optional)",
-            value = state.customCalories?.toString() ?: "",
+            value = state.customCaloriesInput,
             suffix = "kcal",
-            onValueChange = { text ->
-                vm.setCustomCalories(text.toIntOrNull())
-            },
+            keyboardType = KeyboardType.Number,
+            isError = state.customCaloriesError != null,
+            supportingText = state.customCaloriesError,
+            onValueChange = vm::setCustomCaloriesInput,
+            modifier = Modifier.fillMaxWidth(),
         )
 
         PlanSummaryCard(plan)
@@ -529,15 +535,33 @@ private fun MacroStep(state: OnboardingState, vm: OnboardingViewModel) {
                 },
             )
         } else {
-            NumericField("Protein", formatNumber(state.proteinGrams, 0), "g") {
-                it.toDoubleOrNull()?.let(vm::setProteinGrams)
-            }
-            NumericField("Carbs", formatNumber(state.carbsGrams, 0), "g") {
-                it.toDoubleOrNull()?.let(vm::setCarbsGrams)
-            }
-            NumericField("Fat", formatNumber(state.fatGrams, 0), "g") {
-                it.toDoubleOrNull()?.let(vm::setFatGrams)
-            }
+            NumericTextField(
+                label = "Protein",
+                value = state.proteinGramsInput,
+                suffix = "g",
+                isError = state.proteinGramsError != null,
+                supportingText = state.proteinGramsError,
+                onValueChange = vm::setProteinGramsInput,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            NumericTextField(
+                label = "Carbs",
+                value = state.carbsGramsInput,
+                suffix = "g",
+                isError = state.carbsGramsError != null,
+                supportingText = state.carbsGramsError,
+                onValueChange = vm::setCarbsGramsInput,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            NumericTextField(
+                label = "Fat",
+                value = state.fatGramsInput,
+                suffix = "g",
+                isError = state.fatGramsError != null,
+                supportingText = state.fatGramsError,
+                onValueChange = vm::setFatGramsInput,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
@@ -698,24 +722,6 @@ private fun InfoNote(text: String, critical: Boolean = false) {
             color = if (critical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-}
-
-@Composable
-private fun NumericField(
-    label: String,
-    value: String,
-    suffix: String,
-    onValueChange: (String) -> Unit,
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        suffix = { Text(suffix) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 @Composable

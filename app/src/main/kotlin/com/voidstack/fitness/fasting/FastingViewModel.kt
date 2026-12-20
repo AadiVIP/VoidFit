@@ -36,6 +36,16 @@ data class FastingUiState(
     val message: String? = null,
 ) {
     val isFasting: Boolean get() = active != null
+
+    /** Null while blank; then whether the typed custom fast is a usable length. */
+    val customHoursError: String?
+        get() {
+            if (customHours.isBlank()) return null
+            val hours = customHours.toDoubleOrNull() ?: return "Enter a number"
+            if (hours !in 1.0..23.0) return "Enter 1–23 hours"
+            return null
+        }
+
     val today: LocalDate
         get() = Instant.fromEpochMilliseconds(nowMillis)
             .toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault()).date
@@ -112,7 +122,11 @@ class FastingViewModel @Inject constructor(
     }
 
     fun setCustomHours(value: String) {
-        customHours.value = value.filter { it.isDigit() || it == '.' }.take(5)
+        customHours.value = com.voidstack.fitness.ui.components.NumericInput.filterDecimal(
+            value,
+            maxIntegerDigits = 2,
+            maxDecimals = 1,
+        )
         val hours = customHours.value.toDoubleOrNull()
         if (hours != null && hours in 1.0..23.0) {
             selection.value = FastingProtocol.custom(hours)
