@@ -3,12 +3,14 @@ package com.voidstack.fitness.healthconnect
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeightRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Energy
+import androidx.health.connect.client.units.Length
 import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Percentage
 import com.voidstack.fitness.database.entity.DiaryEntryEntity
@@ -123,6 +125,18 @@ object HealthConnectFixtures {
         time = time,
         zoneOffset = ZoneOffset.UTC,
         percentage = Percentage(percent),
+        metadata = metadata(id, origin),
+    )
+
+    fun height(
+        id: String,
+        cm: Double,
+        origin: String = SCALE,
+        time: Instant = TEN_AM,
+    ): HeightRecord = HeightRecord(
+        time = time,
+        zoneOffset = ZoneOffset.UTC,
+        height = Length.meters(cm / 100.0),
         metadata = metadata(id, origin),
     )
 

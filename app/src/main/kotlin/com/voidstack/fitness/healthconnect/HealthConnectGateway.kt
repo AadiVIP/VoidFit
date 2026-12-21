@@ -58,6 +58,16 @@ sealed interface HealthChange {
     data class Delete(val recordId: String) : HealthChange
 }
 
+/** Latest smart-scale values read straight from Health Connect for onboarding. */
+data class LatestBodyMetrics(
+    val weightKg: Double? = null,
+    val bodyFatPercent: Double? = null,
+    val heightCm: Double? = null,
+) {
+    val isEmpty: Boolean
+        get() = weightKg == null && bodyFatPercent == null && heightCm == null
+}
+
 /**
  * Everything the sync manager needs from Health Connect, behind one seam.
  *
@@ -87,6 +97,16 @@ interface HealthConnectGateway {
     suspend fun readWeights(from: Instant, to: Instant): List<WeightRecord>
 
     suspend fun readBodyFat(from: Instant, to: Instant): List<BodyFatRecord>
+
+    /** Most recent height record in centimetres, or null when none is readable. */
+    suspend fun readLatestHeight(): Double?
+
+    /**
+     * Latest smart-scale weight (with a body-fat reading paired within twelve
+     * hours) and the latest height. A type that was not granted comes back null
+     * rather than throwing, so partial grants still work.
+     */
+    suspend fun readLatestBodyMetrics(): LatestBodyMetrics
 
     /**
      * A fresh token with no history, used after a bounded lookback.
@@ -233,6 +253,34 @@ class AndroidHealthConnectGateway(private val context: Context) : HealthConnectG
     override suspend fun readBodyFat(from: Instant, to: Instant): List<BodyFatRecord> =
         readPaged(BodyFatRecord::class, from, to)
 
+    override suspend fun readLatestHeight(): Double? = withContext(Dispatchers.IO) {
+        val now = Instant.now()
+        runCatching {
+            readPaged(HeightRecord::class, now.minus(METRICS_LOOKBACK), now)
+                .maxByOrNull { it.time }
+                ?.height?.inMeters?.times(100.0)
+        }.getOrNull()
+    }
+
+    override suspend fun readLatestBodyMetrics(): LatestBodyMetrics = withContext(Dispatchers.IO) {
+        val now = Instant.now()
+        val from = now.minus(METRICS_LOOKBACK)
+        // One unreadable or ungranted type must not lose the others: someone who
+        // allowed weight but denied body fat still gets their weight imported.
+        val weights = runCatching { readPaged(WeightRecord::class, from, now) }
+            .getOrDefault(emptyList())
+        val bodyFat = runCatching { readPaged(BodyFatRecord::class, from, now) }
+            .getOrDefault(emptyList())
+        val heights = runCatching { readPaged(HeightRecord::class, from, now) }
+            .getOrDefault(emptyList())
+        val latest = HealthConnectImportPlanner.latestWeightWithBodyFat(weights, bodyFat)
+        LatestBodyMetrics(
+            weightKg = latest?.weightKg,
+            bodyFatPercent = latest?.bodyFatPercent,
+            heightCm = heights.maxByOrNull { it.time }?.height?.inMeters?.times(100.0),
+        )
+    }
+
     override suspend fun initialChangeToken(
         group: HealthChangeGroup,
         permissions: Set<String>,
@@ -330,5 +378,8 @@ class AndroidHealthConnectGateway(private val context: Context) : HealthConnectG
     private companion object {
         /** A runaway page loop must not hang a worker. */
         const val MAX_PAGES = 50
+
+        /** Onboarding auto-fill looks back ten years; a scale is not older than that. */
+        val METRICS_LOOKBACK: java.time.Duration = java.time.Duration.ofDays(365L * 10)
     }
 }

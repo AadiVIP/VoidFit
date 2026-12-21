@@ -21,6 +21,10 @@ import com.voidstack.fitness.domain.model.GoalType
 import com.voidstack.fitness.domain.model.Sex
 import com.voidstack.fitness.domain.model.UnitSystem
 import com.voidstack.fitness.domain.model.UserProfile
+import com.voidstack.fitness.healthconnect.HealthConnectGateway
+import com.voidstack.fitness.healthconnect.HealthConnectPermissions
+import com.voidstack.fitness.healthconnect.HealthConnectSdkStatus
+import com.voidstack.fitness.healthconnect.LatestBodyMetrics
 import com.voidstack.fitness.ui.components.NumericInput
 import com.voidstack.fitness.ui.components.toDecimalOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -63,18 +67,36 @@ enum class OnboardingStep {
  * The only place a value is rewritten is when the user switches units, where the
  * draft is reformatted from the parsed value on purpose.
  */
+/**
+ * How the height draft is entered. Independent from [WeightUnit] on purpose:
+ * tapping the main Metric/Imperial toggle switches both, while the height chip
+ * lets a kg user still type feet and inches.
+ */
+enum class HeightUnit { CM, FT_IN }
+
+/** How weight is entered. Also decides the persisted profile's unit system. */
+enum class WeightUnit { KG, LB }
+
 data class OnboardingState(
     val step: OnboardingStep = OnboardingStep.WELCOME,
 
     // About you
     val sex: Sex = Sex.UNSPECIFIED,
     val ageInput: String = "30",
-    val heightInput: String = "170",
+    val heightUnit: HeightUnit = HeightUnit.CM,
+    val heightCmInput: String = "170",
+    val heightFeetInput: String = "5",
+    val heightInchesInput: String = "6.9",
+    val weightUnit: WeightUnit = WeightUnit.KG,
     val weightInput: String = "70",
     val bodyFatInput: String = "",
-    val unitSystem: UnitSystem = UnitSystem.METRIC,
     val activityLevel: ActivityLevel = ActivityLevel.LIGHTLY_ACTIVE,
     val formula: BmrFormula = BmrFormula.MIFFLIN_ST_JEOR,
+
+    // Health Connect smart-scale auto-fill
+    val healthConnectAvailable: Boolean = false,
+    val healthConnectImporting: Boolean = false,
+    val healthConnectMessage: String? = null,
 
     // Goal
     val goalType: GoalType = GoalType.MAINTAIN,
@@ -103,23 +125,42 @@ data class OnboardingState(
 ) {
     // ------------------------------------------------- typed values (parsed)
 
+    /** The profile unit system is derived from the weight unit only. */
+    val unitSystem: UnitSystem
+        get() = if (weightUnit == WeightUnit.LB) UnitSystem.IMPERIAL else UnitSystem.METRIC
+
     val ageYears: Int? get() = ageInput.trim().toIntOrNull()
 
-    /** Height in centimetres, parsed from the display unit (cm or inches). */
-    val heightCm: Double? get() = heightInput.toDecimalOrNull()?.let {
-        if (unitSystem == UnitSystem.IMPERIAL) it * 2.54 else it
-    }
+    /** Height in centimetres, from either the cm draft or the ft + in drafts. */
+    val heightCm: Double?
+        get() {
+            return when (heightUnit) {
+                HeightUnit.CM -> heightCmInput.toDecimalOrNull()
+                HeightUnit.FT_IN -> {
+                    val feet = heightFeetInput.trim().toIntOrNull() ?: return null
+                    val inches = when {
+                        heightInchesInput.isBlank() -> 0.0
+                        else -> heightInchesInput.toDecimalOrNull() ?: return null
+                    }
+                    feetInchesToCm(feet, inches)
+                }
+            }
+        }
 
     /** Weight in kilograms, parsed from the display unit (kg or lb). */
     val weightKg: Double? get() = weightInput.toDecimalOrNull()?.let {
-        if (unitSystem == UnitSystem.IMPERIAL) it * 0.45359237 else it
+        if (weightUnit == WeightUnit.LB) it * 0.45359237 else it
     }
 
     val bodyFatPercent: Double? get() = bodyFatInput.toDecimalOrNull()
 
     val targetWeightKg: Double? get() = targetWeightInput.toDecimalOrNull()?.let {
-        if (unitSystem == UnitSystem.IMPERIAL) it * 0.45359237 else it
+        if (weightUnit == WeightUnit.LB) it * 0.45359237 else it
     }
+
+    /** True once a valid body-fat value unlocks the Katch-McArdle option. */
+    val katchMcArdleUnlocked: Boolean
+        get() = bodyFatPercent?.let { it in 1.0..70.0 } == true
 
     val customCalories: Int? get() = customCaloriesInput.trim().toIntOrNull()
 
@@ -138,14 +179,45 @@ data class OnboardingState(
             else -> null
         }
 
+    val heightFeetError: String?
+        get() {
+            if (heightUnit != HeightUnit.FT_IN) return null
+            if (heightFeetInput.isBlank()) return "Enter feet"
+            val feet = heightFeetInput.trim().toIntOrNull() ?: return "Enter a whole number"
+            if (feet !in 2..8) return "Enter 2–8 ft"
+            return null
+        }
+
+    val heightInchesError: String?
+        get() {
+            if (heightUnit != HeightUnit.FT_IN) return null
+            if (heightInchesInput.isBlank()) return null
+            val inches = heightInchesInput.toDecimalOrNull() ?: return "Enter 0–11.9 in"
+            if (inches !in 0.0..11.9) return "Enter 0–11.9 in"
+            return null
+        }
+
+    /** Enforces the shared 80–260 cm bounds once both ft/in fields parse. */
+    val heightTotalError: String?
+        get() {
+            if (heightUnit != HeightUnit.FT_IN) return null
+            if (heightFeetError != null || heightInchesError != null) return null
+            val cm = heightCm ?: return null
+            if (cm !in 80.0..260.0) return "Height must be 80–260 cm"
+            return null
+        }
+
     val heightError: String?
         get() {
-            if (heightInput.isBlank()) return "Enter your height"
-            val cm = heightCm ?: return "Enter a number"
-            if (cm !in 80.0..260.0) {
-                return if (unitSystem == UnitSystem.IMPERIAL) "Enter 32–102 in" else "Enter 80–260 cm"
+            return when (heightUnit) {
+                HeightUnit.CM -> when {
+                    heightCmInput.isBlank() -> "Enter your height"
+                    heightCmInput.toDecimalOrNull() == null -> "Enter a number"
+                    heightCmInput.toDecimalOrNull()!! !in 80.0..260.0 -> "Enter 80–260 cm"
+                    else -> null
+                }
+                HeightUnit.FT_IN -> heightFeetError ?: heightInchesError ?: heightTotalError
             }
-            return null
         }
 
     val weightError: String?
@@ -153,7 +225,7 @@ data class OnboardingState(
             if (weightInput.isBlank()) return "Enter your weight"
             val kg = weightKg ?: return "Enter a number"
             if (kg !in 25.0..400.0) {
-                return if (unitSystem == UnitSystem.IMPERIAL) "Enter 55–882 lb" else "Enter 25–400 kg"
+                return if (weightUnit == WeightUnit.LB) "Enter 55–882 lb" else "Enter 25–400 kg"
             }
             return null
         }
@@ -174,7 +246,7 @@ data class OnboardingState(
             if (targetWeightInput.isBlank()) return "Enter a target weight"
             val kg = targetWeightKg ?: return "Enter a number"
             if (kg !in 25.0..400.0) {
-                return if (unitSystem == UnitSystem.IMPERIAL) "Enter 55–882 lb" else "Enter 25–400 kg"
+                return if (weightUnit == WeightUnit.LB) "Enter 55–882 lb" else "Enter 25–400 kg"
             }
             return null
         }
@@ -270,6 +342,7 @@ class OnboardingViewModel @Inject constructor(
     private val settingsRepository: UserSettingsRepository,
     private val preferences: SettingsPreferences,
     private val clock: AppClock,
+    private val healthConnectGateway: HealthConnectGateway,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(OnboardingState())
@@ -286,6 +359,12 @@ class OnboardingViewModel @Inject constructor(
             if (existing.onboardingCompleted) {
                 _state.value = existing.toState()
             }
+        }
+        viewModelScope.launch {
+            val available = runCatching { healthConnectGateway.sdkStatus() }
+                .getOrDefault(HealthConnectSdkStatus.UNAVAILABLE) ==
+                HealthConnectSdkStatus.AVAILABLE
+            _state.update { it.copy(healthConnectAvailable = available) }
         }
     }
 
@@ -322,8 +401,16 @@ class OnboardingViewModel @Inject constructor(
         it.copy(ageInput = NumericInput.filterInteger(value, maxDigits = 3))
     }
 
-    fun setHeightInput(value: String) = _state.update {
-        it.copy(heightInput = NumericInput.filterDecimal(value, maxIntegerDigits = 3, maxDecimals = 1))
+    fun setHeightCmInput(value: String) = _state.update {
+        it.copy(heightCmInput = NumericInput.filterDecimal(value, maxIntegerDigits = 3, maxDecimals = 2))
+    }
+
+    fun setHeightFeetInput(value: String) = _state.update {
+        it.copy(heightFeetInput = NumericInput.filterInteger(value, maxDigits = 2))
+    }
+
+    fun setHeightInchesInput(value: String) = _state.update {
+        it.copy(heightInchesInput = NumericInput.filterDecimal(value, maxIntegerDigits = 2, maxDecimals = 1))
     }
 
     fun setWeightInput(value: String) = _state.update {
@@ -365,11 +452,11 @@ class OnboardingViewModel @Inject constructor(
     fun setAge(value: Int) = _state.update { it.copy(ageInput = value.toString()) }
 
     fun setHeightCm(value: Double) = _state.update { current ->
-        current.copy(heightInput = formatHeight(value, current.unitSystem))
+        current.withHeightCm(value)
     }
 
     fun setWeightKg(value: Double) = _state.update { current ->
-        current.copy(weightInput = formatWeight(value, current.unitSystem))
+        current.copy(weightInput = formatWeight(value, current.weightUnit))
     }
 
     fun setBodyFat(value: Double?) = _state.update {
@@ -377,23 +464,57 @@ class OnboardingViewModel @Inject constructor(
     }
 
     /**
-     * Switches the display unit and reformats the height/weight drafts from their
-     * parsed values. If a draft is mid-edit and unparseable, the text is left
-     * alone — the switch is explicit, not a reason to discard what was typed.
+     * Switches only the height entry mode and reformats its drafts from the
+     * parsed height. Weight is left alone, so a kg user can type ft + in.
+     */
+    fun setHeightUnit(value: HeightUnit) = _state.update { current ->
+        if (value == current.heightUnit) return@update current
+        val cm = current.heightCm
+        current.copy(
+            heightUnit = value,
+            heightCmInput = cm?.let { NumericInput.format(it, 2) } ?: current.heightCmInput,
+            heightFeetInput = cm?.let { cmToFeetInches(it).first.toString() } ?: current.heightFeetInput,
+            heightInchesInput = cm?.let { NumericInput.format(cmToFeetInches(it).second, 1) }
+                ?: current.heightInchesInput,
+        )
+    }
+
+    /** Switches only the weight entry mode and reformats its drafts. */
+    fun setWeightUnit(value: WeightUnit) = _state.update { current ->
+        if (value == current.weightUnit) return@update current
+        val kg = current.weightKg
+        val targetKg = current.targetWeightKg
+        current.copy(
+            weightUnit = value,
+            weightInput = kg?.let { formatWeight(it, value) } ?: current.weightInput,
+            targetWeightInput = targetKg?.let { formatWeight(it, value) } ?: current.targetWeightInput,
+        )
+    }
+
+    /**
+     * The main Metric/Imperial shortcut: switches height and weight together.
+     * Both drafts are reformatted from their parsed values; an unparseable
+     * mid-edit draft is left as-is rather than discarded.
      */
     fun setUnitSystem(value: UnitSystem) = _state.update { current ->
-        if (value == current.unitSystem) return@update current
+        val heightTarget = if (value == UnitSystem.METRIC) HeightUnit.CM else HeightUnit.FT_IN
+        val weightTarget = if (value == UnitSystem.METRIC) WeightUnit.KG else WeightUnit.LB
+        if (current.heightUnit == heightTarget && current.weightUnit == weightTarget) {
+            return@update current
+        }
         val cm = current.heightCm
         val kg = current.weightKg
         val targetKg = current.targetWeightKg
         current.copy(
-            unitSystem = value,
-            heightInput = cm?.let { formatHeight(it, value) } ?: current.heightInput,
-            weightInput = kg?.let { formatWeight(it, value) } ?: current.weightInput,
-            targetWeightInput = when {
-                targetKg != null -> formatWeight(targetKg, value)
-                else -> current.targetWeightInput
-            },
+            heightUnit = heightTarget,
+            weightUnit = weightTarget,
+            heightCmInput = cm?.let { NumericInput.format(it, 2) } ?: current.heightCmInput,
+            heightFeetInput = cm?.let { cmToFeetInches(it).first.toString() } ?: current.heightFeetInput,
+            heightInchesInput = cm?.let { NumericInput.format(cmToFeetInches(it).second, 1) }
+                ?: current.heightInchesInput,
+            weightInput = kg?.let { formatWeight(it, weightTarget) } ?: current.weightInput,
+            targetWeightInput = targetKg?.let { formatWeight(it, weightTarget) }
+                ?: current.targetWeightInput,
         )
     }
 
@@ -417,7 +538,7 @@ class OnboardingViewModel @Inject constructor(
 
     fun setTargetWeight(value: Double?) = _state.update { current ->
         current.copy(
-            targetWeightInput = value?.let { formatWeight(it, current.unitSystem) }.orEmpty(),
+            targetWeightInput = value?.let { formatWeight(it, current.weightUnit) }.orEmpty(),
         )
     }
 
@@ -495,6 +616,103 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun setWaterGoal(ml: Int) = _state.update { it.copy(waterGoalMl = ml.coerceIn(250, 8000)) }
+
+    // ------------------------------------------------- Health Connect import
+
+    /**
+     * Result of the Health Connect permission prompt opened from About you.
+     *
+     * A denied prompt is a real answer: show a message, never import, never
+     * enable sync. A partial grant still works because the gateway reads each
+     * record type in its own runCatching.
+     */
+    fun onHealthConnectPermissionsResult(granted: Set<String>) {
+        if (!_state.value.healthConnectAvailable) return
+        if (granted.none { it in SMART_SCALE_PERMISSIONS }) {
+            _state.update {
+                it.copy(healthConnectMessage = "Health Connect permissions were not granted.")
+            }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(healthConnectImporting = true, healthConnectMessage = null) }
+            enableSmartScaleSync()
+            val metrics = runCatching { healthConnectGateway.readLatestBodyMetrics() }.getOrNull()
+            _state.update { current -> applyHealthConnectMetrics(current, metrics) }
+        }
+    }
+
+    /**
+     * Turns on Master Sync and smart-scale importing in DataStore so ongoing
+     * weigh-ins arrive automatically without a second setup trip to Settings.
+     */
+    private suspend fun enableSmartScaleSync() {
+        runCatching {
+            val settings = preferences.preferences.first().healthConnect
+            if (!settings.enabled || !settings.importScale) {
+                preferences.setHealthConnect(settings.copy(enabled = true, importScale = true))
+            }
+        }
+    }
+
+    private fun applyHealthConnectMetrics(
+        current: OnboardingState,
+        metrics: LatestBodyMetrics?,
+    ): OnboardingState {
+        if (metrics == null || metrics.isEmpty) {
+            return current.copy(
+                healthConnectImporting = false,
+                healthConnectMessage = "No scale records found yet",
+            )
+        }
+        var next = current
+        metrics.weightKg?.takeIf { it.isFinite() && it > 0.0 }?.let { kg ->
+            next = next.copy(weightInput = formatWeight(kg, next.weightUnit))
+        }
+        metrics.bodyFatPercent?.takeIf { it.isFinite() && it > 0.0 }?.let { bf ->
+            next = next.copy(bodyFatInput = NumericInput.format(bf, 1))
+        }
+        metrics.heightCm?.takeIf { it.isFinite() && it > 0.0 }?.let { cm ->
+            next = next.withHeightCm(cm)
+        }
+        return next.copy(
+            healthConnectImporting = false,
+            healthConnectMessage = healthConnectSummary(metrics, next.weightUnit, next.heightUnit),
+        )
+    }
+
+    private fun healthConnectSummary(
+        metrics: LatestBodyMetrics,
+        weightUnit: WeightUnit,
+        heightUnit: HeightUnit,
+    ): String {
+        val parts = buildList {
+            metrics.weightKg?.takeIf { it.isFinite() && it > 0.0 }?.let { kg ->
+                val unit = if (weightUnit == WeightUnit.LB) "lb" else "kg"
+                add("${formatWeight(kg, weightUnit)} $unit")
+            }
+            metrics.bodyFatPercent?.takeIf { it.isFinite() && it > 0.0 }?.let { bf ->
+                add("${NumericInput.format(bf, 1)}% body fat")
+            }
+            metrics.heightCm?.takeIf { it.isFinite() && it > 0.0 }?.let { cm ->
+                val label = when (heightUnit) {
+                    HeightUnit.CM -> "${NumericInput.format(cm, 1)} cm"
+                    HeightUnit.FT_IN -> {
+                        val (feet, inches) = cmToFeetInches(cm)
+                        "$feet ft ${NumericInput.format(inches, 1)} in"
+                    }
+                }
+                add("height $label")
+            }
+        }
+        if (parts.isEmpty()) return "No scale records found yet"
+        val joined = when (parts.size) {
+            1 -> parts[0]
+            2 -> "${parts[0]} and ${parts[1]}"
+            else -> parts.dropLast(1).joinToString(", ") + " and " + parts.last()
+        }
+        return "Imported $joined from Health Connect"
+    }
 
     // ------------------------------------------------------------- preview
 
@@ -580,44 +798,84 @@ class OnboardingViewModel @Inject constructor(
     )
 
     /** Reverse mapping for the edit path. */
-    fun UserSettings.toState(): OnboardingState = OnboardingState(
-        step = OnboardingStep.WELCOME,
-        sex = profile.sex,
-        ageInput = profile.ageYears.toString(),
-        heightInput = formatHeight(profile.heightCm, profile.unitSystem),
-        weightInput = formatWeight(profile.weightKg, profile.unitSystem),
-        bodyFatInput = profile.bodyFatPercent?.let { NumericInput.format(it, 1) }.orEmpty(),
-        unitSystem = profile.unitSystem,
-        activityLevel = profile.activityLevel,
-        formula = profile.preferredFormula,
-        goalType = goalType,
-        weeklyRateKg = weeklyRateKg,
-        targetWeightInput = targetWeightKg?.let { formatWeight(it, profile.unitSystem) }.orEmpty(),
-        targetDate = targetDate,
-        useTargetDate = targetWeightKg != null && targetDate != null,
-        customCaloriesInput = customCalorieTarget?.toString().orEmpty(),
-        macroMode = macroMode,
-        proteinPct = macroSplit.protein * 100.0,
-        carbsPct = macroSplit.carbs * 100.0,
-        fatPct = macroSplit.fat * 100.0,
-        proteinGramsInput = NumericInput.format(proteinGrams ?: 150.0, 1),
-        carbsGramsInput = NumericInput.format(carbsGrams ?: 200.0, 1),
-        fatGramsInput = NumericInput.format(fatGrams ?: 60.0, 1),
-        netCarbsMode = netCarbsMode,
-        exerciseCreditMode = exerciseCreditMode,
-        waterGoalMl = waterGoalMl,
+    fun UserSettings.toState(): OnboardingState {
+        val imperial = profile.unitSystem == UnitSystem.IMPERIAL
+        val heightUnit = if (imperial) HeightUnit.FT_IN else HeightUnit.CM
+        val weightUnit = if (imperial) WeightUnit.LB else WeightUnit.KG
+        val (feet, inches) = cmToFeetInches(profile.heightCm)
+        return OnboardingState(
+            step = OnboardingStep.WELCOME,
+            sex = profile.sex,
+            ageInput = profile.ageYears.toString(),
+            heightUnit = heightUnit,
+            heightCmInput = NumericInput.format(profile.heightCm, 2),
+            heightFeetInput = feet.toString(),
+            heightInchesInput = NumericInput.format(inches, 1),
+            weightUnit = weightUnit,
+            weightInput = formatWeight(profile.weightKg, weightUnit),
+            bodyFatInput = profile.bodyFatPercent?.let { NumericInput.format(it, 1) }.orEmpty(),
+            activityLevel = profile.activityLevel,
+            formula = profile.preferredFormula,
+            goalType = goalType,
+            weeklyRateKg = weeklyRateKg,
+            targetWeightInput = targetWeightKg?.let { formatWeight(it, weightUnit) }.orEmpty(),
+            targetDate = targetDate,
+            useTargetDate = targetWeightKg != null && targetDate != null,
+            customCaloriesInput = customCalorieTarget?.toString().orEmpty(),
+            macroMode = macroMode,
+            proteinPct = macroSplit.protein * 100.0,
+            carbsPct = macroSplit.carbs * 100.0,
+            fatPct = macroSplit.fat * 100.0,
+            proteinGramsInput = NumericInput.format(proteinGrams ?: 150.0, 1),
+            carbsGramsInput = NumericInput.format(carbsGrams ?: 200.0, 1),
+            fatGramsInput = NumericInput.format(fatGrams ?: 60.0, 1),
+            netCarbsMode = netCarbsMode,
+            exerciseCreditMode = exerciseCreditMode,
+            waterGoalMl = waterGoalMl,
+        )
+    }
+}
+
+private val SMART_SCALE_PERMISSIONS = setOf(
+    HealthConnectPermissions.READ_WEIGHT,
+    HealthConnectPermissions.READ_BODY_FAT,
+    HealthConnectPermissions.READ_HEIGHT,
+)
+
+/** Writes a centimetre value into every height draft at once. */
+private fun OnboardingState.withHeightCm(cm: Double): OnboardingState {
+    val (feet, inches) = cmToFeetInches(cm)
+    return copy(
+        heightCmInput = NumericInput.format(cm, 2),
+        heightFeetInput = feet.toString(),
+        heightInchesInput = NumericInput.format(inches, 1),
     )
 }
 
-/** Formats a height in cm into the draft string for the active unit system. */
-internal fun formatHeight(cm: Double, unitSystem: UnitSystem): String = NumericInput.format(
-    if (unitSystem == UnitSystem.IMPERIAL) cm / 2.54 else cm,
-    decimals = 1,
-)
+/** totalInches = feet * 12 + inches; cm = totalInches * 2.54. */
+internal fun feetInchesToCm(feet: Int, inches: Double): Double = (feet * 12.0 + inches) * 2.54
 
-/** Formats a weight in kg into the draft string for the active unit system. */
-internal fun formatWeight(kg: Double, unitSystem: UnitSystem): String = NumericInput.format(
-    if (unitSystem == UnitSystem.IMPERIAL) kg / 0.45359237 else kg,
+/**
+ * Converts centimetres to whole feet and one-decimal inches, carrying 11.96 →
+ * the next foot rather than emitting an impossible "12.0 in".
+ */
+internal fun cmToFeetInches(cm: Double): Pair<Int, Double> {
+    val totalInches = cm / 2.54
+    var feet = kotlin.math.floor(totalInches / 12.0).toInt()
+    val rawInches = totalInches - feet * 12.0
+    val rounded = kotlin.math.round(rawInches * 10.0) / 10.0
+    val inches = if (rounded >= 12.0) {
+        feet += 1
+        0.0
+    } else {
+        rounded
+    }
+    return feet to inches
+}
+
+/** Formats a weight in kg into the draft string for the active weight unit. */
+internal fun formatWeight(kg: Double, unit: WeightUnit): String = NumericInput.format(
+    if (unit == WeightUnit.LB) kg / 0.45359237 else kg,
     decimals = 1,
 )
 

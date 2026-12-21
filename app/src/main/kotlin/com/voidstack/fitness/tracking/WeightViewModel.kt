@@ -26,6 +26,8 @@ data class WeightState(
     val saving: Boolean = false,
     val saved: Boolean = false,
     val error: String? = null,
+    /** True once the user has typed into either field; stops sync prefills clobbering edits. */
+    val edited: Boolean = false,
 ) {
     /** Pounds are converted before validation so the same bounds apply. */
     val weightKg: Double?
@@ -79,29 +81,44 @@ class WeightViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val settings: UserSettings = settingsRepository.current()
-            val latest = trackingRepository.latestWeight()
-            _state.update {
-                it.copy(
-                    latest = latest,
-                    unitSystem = settings.profile.unitSystem,
-                    weightInput = latest?.weightKg?.let { kg ->
-                        if (settings.profile.unitSystem == UnitSystem.IMPERIAL) {
-                            (kg / 0.45359237).let { lb -> "%.1f".format(lb) }
+            _state.update { it.copy(unitSystem = settings.profile.unitSystem) }
+            // Observe rather than read once: a smart-scale import from Health
+            // Connect can land while this screen is open, and the latest card
+            // (and an untouched draft) must follow it.
+            trackingRepository.observeAllWeights().collect { weights ->
+                val latest = weights.maxByOrNull { it.date }
+                _state.update { current ->
+                    val prefill = latest != null && !current.edited
+                    current.copy(
+                        latest = latest,
+                        weightInput = if (prefill) {
+                            formatWeightInput(latest!!.weightKg, current.unitSystem)
                         } else {
-                            "%.1f".format(kg)
-                        }
-                    }.orEmpty(),
-                    bodyFatInput = latest?.bodyFatPercent?.let { "%.1f".format(it) }.orEmpty(),
-                )
+                            current.weightInput
+                        },
+                        bodyFatInput = if (prefill) {
+                            latest!!.bodyFatPercent?.let {
+                                String.format(java.util.Locale.US, "%.1f", it)
+                            }.orEmpty()
+                        } else {
+                            current.bodyFatInput
+                        },
+                    )
+                }
             }
         }
     }
 
+    private fun formatWeightInput(kg: Double, unitSystem: UnitSystem): String {
+        val value = if (unitSystem == UnitSystem.IMPERIAL) kg / 0.45359237 else kg
+        return String.format(java.util.Locale.US, "%.1f", value)
+    }
+
     fun setWeight(value: String) =
-        _state.update { it.copy(weightInput = decimal(value), error = null) }
+        _state.update { it.copy(weightInput = decimal(value), error = null, edited = true) }
 
     fun setBodyFat(value: String) =
-        _state.update { it.copy(bodyFatInput = decimal(value), error = null) }
+        _state.update { it.copy(bodyFatInput = decimal(value), error = null, edited = true) }
 
     fun setDate(date: LocalDate) = _state.update { it.copy(date = date) }
 

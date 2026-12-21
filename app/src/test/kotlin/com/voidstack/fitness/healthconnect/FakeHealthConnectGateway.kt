@@ -3,6 +3,7 @@ package com.voidstack.fitness.healthconnect
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeightRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
@@ -22,6 +23,7 @@ class FakeHealthConnectGateway : HealthConnectGateway {
     var steps: List<StepsRecord> = emptyList()
     var weights: List<WeightRecord> = emptyList()
     var bodyFat: List<BodyFatRecord> = emptyList()
+    var heights: List<HeightRecord> = emptyList()
 
     /** Pages returned by [changes], in order, per group. */
     val pages: MutableMap<HealthChangeGroup, ArrayDeque<HealthChangePage>> = mutableMapOf()
@@ -105,6 +107,23 @@ class FakeHealthConnectGateway : HealthConnectGateway {
         readCalls++
         throwOnRead?.let { throw it }
         return bodyFat
+    }
+
+    override suspend fun readLatestHeight(): Double? {
+        readCalls++
+        throwOnRead?.let { throw it }
+        return heights.maxByOrNull { it.time }?.height?.inMeters?.times(100.0)
+    }
+
+    override suspend fun readLatestBodyMetrics(): LatestBodyMetrics {
+        readCalls++
+        throwOnRead?.let { throw it }
+        val latest = HealthConnectImportPlanner.latestWeightWithBodyFat(weights, bodyFat)
+        return LatestBodyMetrics(
+            weightKg = latest?.weightKg,
+            bodyFatPercent = latest?.bodyFatPercent,
+            heightCm = heights.maxByOrNull { it.time }?.height?.inMeters?.times(100.0),
+        )
     }
 
     override suspend fun initialChangeToken(

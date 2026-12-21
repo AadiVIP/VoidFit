@@ -33,6 +33,7 @@ import com.voidstack.fitness.exercise.ExerciseRepository
 import com.voidstack.fitness.fasting.FastingRepository
 import com.voidstack.fitness.goals.GoalsProvider
 import com.voidstack.fitness.healthconnect.AndroidHealthConnectGateway
+import com.voidstack.fitness.healthconnect.HealthConnectForegroundSync
 import com.voidstack.fitness.healthconnect.HealthConnectGateway
 import com.voidstack.fitness.healthconnect.HealthConnectSyncManager
 import com.voidstack.fitness.healthconnect.HealthConnectWriteHook
@@ -167,6 +168,18 @@ object AppModule {
         syncMetadataDao = syncMetadataDao,
         clock = clock,
         selfPackage = context.packageName,
+    )
+
+    @Provides
+    @Singleton
+    fun provideHealthConnectForegroundSync(
+        preferences: SettingsPreferences,
+        syncManager: HealthConnectSyncManager,
+        clock: AppClock,
+    ): HealthConnectForegroundSync = HealthConnectForegroundSync(
+        preferences = preferences,
+        syncManager = syncManager,
+        clock = clock,
     )
 
     @Provides

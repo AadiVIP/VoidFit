@@ -5,6 +5,7 @@
 
 package com.voidstack.fitness.onboarding
 
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -55,8 +57,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.PermissionController
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.voidstack.fitness.healthconnect.HealthConnectPermissions
 import com.voidstack.fitness.domain.calc.ExerciseCreditMode
 import com.voidstack.fitness.domain.calc.MacroSplit
 import com.voidstack.fitness.domain.calc.SafetyWarning
@@ -223,7 +227,29 @@ private fun WelcomeStep() {
 
 @Composable
 private fun AboutYouStep(state: OnboardingState, vm: OnboardingViewModel) {
+    val healthConnectLauncher = rememberLauncherForActivityResult(
+        contract = PermissionController.createRequestPermissionResultContract(),
+    ) { granted -> vm.onHealthConnectPermissionsResult(granted) }
+
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (state.healthConnectAvailable) {
+            HealthConnectImportCard(
+                importing = state.healthConnectImporting,
+                message = state.healthConnectMessage,
+                onImport = {
+                    if (!state.healthConnectImporting) {
+                        healthConnectLauncher.launch(
+                            setOf(
+                                HealthConnectPermissions.READ_WEIGHT,
+                                HealthConnectPermissions.READ_BODY_FAT,
+                                HealthConnectPermissions.READ_HEIGHT,
+                            ),
+                        )
+                    }
+                },
+            )
+        }
+
         SectionLabel("Biological sex", "Used only for BMR equations.")
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             Sex.entries.forEachIndexed { index, sex ->
@@ -259,20 +285,90 @@ private fun AboutYouStep(state: OnboardingState, vm: OnboardingViewModel) {
             }
         }
 
-        val imperial = state.unitSystem == com.voidstack.fitness.domain.model.UnitSystem.IMPERIAL
-        NumericTextField(
-            label = "Height",
-            value = state.heightInput,
-            suffix = if (imperial) "in" else "cm",
-            isError = state.heightError != null,
-            supportingText = state.heightError,
-            onValueChange = vm::setHeightInput,
+        // Independent height unit chip: a kg user can still type ft + in.
+        Row(
             modifier = Modifier.fillMaxWidth(),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "Height unit",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            FilterChip(
+                selected = state.heightUnit == HeightUnit.CM,
+                onClick = { vm.setHeightUnit(HeightUnit.CM) },
+                label = { Text("cm") },
+            )
+            FilterChip(
+                selected = state.heightUnit == HeightUnit.FT_IN,
+                onClick = { vm.setHeightUnit(HeightUnit.FT_IN) },
+                label = { Text("ft·in") },
+            )
+        }
+        if (state.heightUnit == HeightUnit.CM) {
+            NumericTextField(
+                label = "Height",
+                value = state.heightCmInput,
+                suffix = "cm",
+                isError = state.heightError != null,
+                supportingText = state.heightError,
+                onValueChange = vm::setHeightCmInput,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumericTextField(
+                    label = "Feet",
+                    value = state.heightFeetInput,
+                    suffix = "ft",
+                    keyboardType = KeyboardType.Number,
+                    isError = state.heightFeetError != null,
+                    supportingText = state.heightFeetError,
+                    onValueChange = vm::setHeightFeetInput,
+                    modifier = Modifier.weight(1f),
+                )
+                NumericTextField(
+                    label = "Inches",
+                    value = state.heightInchesInput,
+                    suffix = "in",
+                    isError = state.heightInchesError != null || state.heightTotalError != null,
+                    supportingText = state.heightInchesError ?: state.heightTotalError,
+                    onValueChange = vm::setHeightInchesInput,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        // Independent weight unit chip.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "Weight unit",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            FilterChip(
+                selected = state.weightUnit == WeightUnit.KG,
+                onClick = { vm.setWeightUnit(WeightUnit.KG) },
+                label = { Text("kg") },
+            )
+            FilterChip(
+                selected = state.weightUnit == WeightUnit.LB,
+                onClick = { vm.setWeightUnit(WeightUnit.LB) },
+                label = { Text("lb") },
+            )
+        }
         NumericTextField(
             label = "Weight",
             value = state.weightInput,
-            suffix = if (imperial) "lb" else "kg",
+            suffix = if (state.weightUnit == WeightUnit.LB) "lb" else "kg",
             isError = state.weightError != null,
             supportingText = state.weightError,
             onValueChange = vm::setWeightInput,
@@ -301,8 +397,7 @@ private fun AboutYouStep(state: OnboardingState, vm: OnboardingViewModel) {
                 FormulaRow(
                     formula = formula,
                     selected = state.formula == formula,
-                    enabled = formula != BmrFormula.KATCH_MCARDLE ||
-                        (state.bodyFatPercent?.let { it in 1.0..70.0 } == true),
+                    enabled = formula != BmrFormula.KATCH_MCARDLE || state.katchMcArdleUnlocked,
                     onClick = { vm.setFormula(formula) },
                 )
             }
@@ -313,6 +408,50 @@ private fun AboutYouStep(state: OnboardingState, vm: OnboardingViewModel) {
                     "and weight-loss targets are not generated.",
                 critical = true,
             )
+        }
+    }
+}
+
+@Composable
+private fun HealthConnectImportCard(
+    importing: Boolean,
+    message: String?,
+    onImport: () -> Unit,
+) {
+    Card(
+        onClick = onImport,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.MonitorWeight, contentDescription = null)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Import from Health Connect",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Auto-fill weight, body fat & height from your smart scale",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                message?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            if (importing) {
+                LinearProgressIndicator(modifier = Modifier.width(40.dp))
+            }
         }
     }
 }
@@ -410,7 +549,7 @@ private fun GoalStep(state: OnboardingState, vm: OnboardingViewModel) {
                 NumericTextField(
                     label = "Target weight",
                     value = state.targetWeightInput,
-                    suffix = if (state.unitSystem == com.voidstack.fitness.domain.model.UnitSystem.IMPERIAL) "lb" else "kg",
+                    suffix = if (state.weightUnit == WeightUnit.LB) "lb" else "kg",
                     isError = state.targetWeightError != null,
                     supportingText = state.targetWeightError,
                     onValueChange = vm::setTargetWeightInput,

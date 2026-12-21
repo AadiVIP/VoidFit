@@ -11,11 +11,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.voidstack.fitness.healthconnect.HealthConnectForegroundSync
 import com.voidstack.fitness.onboarding.OnboardingScreen
 import com.voidstack.fitness.ui.VoidFitApp
 import com.voidstack.fitness.ui.rememberRootViewModel
 import com.voidstack.fitness.ui.theme.VoidFitTheme
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
@@ -28,9 +32,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var foregroundSync: HealthConnectForegroundSync
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Debounced foreground sync: a smart-scale reading should appear the
+        // next time the app is resumed, without a manual "Sync now".
+        lifecycle.addObserver(
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    foregroundSync.onAppResumed()
+                }
+            },
+        )
         setContent {
             val rootViewModel = rememberRootViewModel()
             val root by rootViewModel.state.collectAsStateWithLifecycle()

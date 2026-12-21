@@ -606,6 +606,33 @@ class HealthConnectSyncManager(
             weightCount++
         }
 
+        // A synced smart-scale reading that is the newest weight the app knows
+        // about updates the profile row too, so BMR/TDEE targets and cardio
+        // estimates use the fresh weight without a manual profile edit. An older
+        // backfilled record never overwrites a newer manual or synced weigh-in.
+        if (plan.weights.isNotEmpty()) {
+            val latestImported = plan.weights.maxByOrNull { it.epochDay }
+            val latestStored = trackingDao.latestWeight()
+            val profile = profileDao.get()
+            if (latestImported != null && latestStored != null && profile != null &&
+                latestStored.epochDay == latestImported.epochDay &&
+                latestStored.clientRecordId == latestImported.recordId
+            ) {
+                val newBodyFat = latestStored.bodyFatPercent ?: profile.bodyFatPercent
+                if (profile.weightKg != latestStored.weightKg ||
+                    profile.bodyFatPercent != newBodyFat
+                ) {
+                    profileDao.upsert(
+                        profile.copy(
+                            weightKg = latestStored.weightKg,
+                            bodyFatPercent = newBodyFat,
+                            updatedAt = now,
+                        ),
+                    )
+                }
+            }
+        }
+
         return PullCounts(
             workouts = workouts,
             stepDays = stepDays,

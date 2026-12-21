@@ -276,6 +276,65 @@ class HealthConnectSyncManagerTest {
     }
 
     @Test
+    fun `latest imported scale weight updates the profile used for targets and cardio`() = runTest {
+        seedProfile()
+        seedToken(
+            HealthChangeGroup.BODY,
+            "body-token-1",
+            HealthConnectPermissions.READ_WEIGHT,
+            HealthConnectPermissions.READ_BODY_FAT,
+        )
+        gateway.enqueue(
+            HealthChangeGroup.BODY,
+            HealthChangePage(
+                changes = listOf(
+                    HealthChange.Upsert(weight("scale-1", 77.2)),
+                    HealthChange.Upsert(HealthConnectFixtures.bodyFat("scale-bf", 19.5)),
+                ),
+                nextToken = "body-token-2",
+                expired = false,
+            ),
+        )
+
+        manager.syncNow()
+
+        val profile = db.profileDao().get()!!
+        assertThat(profile.weightKg).isWithin(0.001).of(77.2)
+        assertThat(profile.bodyFatPercent).isWithin(0.001).of(19.5)
+    }
+
+    @Test
+    fun `older backfilled weight does not overwrite a newer profile weight`() = runTest {
+        seedProfile()
+        // A newer manual weigh-in already exists two days after the imported day.
+        db.trackingDao().upsertWeight(
+            com.voidstack.fitness.database.entity.WeightLogEntity(
+                id = "manual-newer",
+                epochDay = epochDay + 2,
+                timestamp = clock.nowMillis(),
+                weightKg = 75.0,
+            ),
+        )
+        seedToken(
+            HealthChangeGroup.BODY,
+            "body-token-1",
+            HealthConnectPermissions.READ_WEIGHT,
+        )
+        gateway.enqueue(
+            HealthChangeGroup.BODY,
+            HealthChangePage(
+                changes = listOf(HealthChange.Upsert(weight("old-scale", 77.2))),
+                nextToken = "body-token-2",
+                expired = false,
+            ),
+        )
+
+        manager.syncNow()
+
+        assertThat(db.profileDao().get()!!.weightKg).isWithin(0.001).of(80.0)
+    }
+
+    @Test
     fun `delta token imports an upsert and stores the next token`() = runTest {
         seedToken(
             HealthChangeGroup.BODY,

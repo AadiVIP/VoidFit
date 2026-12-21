@@ -217,24 +217,59 @@ object HealthConnectImportPlanner {
                     compareBy<WeightRecord> { it.time }
                         .thenBy { externalId(it) },
                 )
-                val matchingFat = bodyFat
-                    .filter { fat ->
-                        val fatDay = epochDay(fat.time, fat.zoneOffset, zone)
-                        fatDay == day &&
-                            abs(fat.time.toEpochMilli() - latest.time.toEpochMilli()) <=
-                            BODY_FAT_WINDOW_MILLIS
-                    }
-                    .maxByOrNull { it.time }
                 ImportedWeight(
                     recordId = externalId(latest),
                     sourcePackage = origin(latest),
                     epochDay = day,
                     timestamp = latest.time,
                     weightKg = latest.weight.inKilograms,
-                    bodyFatPercent = matchingFat?.percentage?.value,
+                    bodyFatPercent = pairedBodyFat(latest, bodyFat, zone)?.percentage?.value,
                 )
             }
             .sortedBy { it.epochDay }
+    }
+
+    /**
+     * Latest weight record paired with its body-fat reading, if any.
+     *
+     * Shares [pairedBodyFat] with the sync importer, so the onboarding auto-fill
+     * applies the same-day + 12-hour pairing window the Phase 6 pull uses.
+     * Returns null when there is no weight record at all.
+     */
+    fun latestWeightWithBodyFat(
+        weights: List<WeightRecord>,
+        bodyFat: List<BodyFatRecord>,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): ImportedWeight? {
+        if (weights.isEmpty()) return null
+        val latest = weights.maxWith(
+            compareBy<WeightRecord> { it.time }.thenBy { externalId(it) },
+        )
+        return ImportedWeight(
+            recordId = externalId(latest),
+            sourcePackage = origin(latest),
+            epochDay = epochDay(latest.time, latest.zoneOffset, zone),
+            timestamp = latest.time,
+            weightKg = latest.weight.inKilograms,
+            bodyFatPercent = pairedBodyFat(latest, bodyFat, zone)?.percentage?.value,
+        )
+    }
+
+    /** Phase 6 pairing rule: same local day and within twelve hours. */
+    private fun pairedBodyFat(
+        weight: WeightRecord,
+        bodyFat: List<BodyFatRecord>,
+        zone: ZoneId,
+    ): BodyFatRecord? {
+        val day = epochDay(weight.time, weight.zoneOffset, zone)
+        return bodyFat
+            .filter { fat ->
+                val fatDay = epochDay(fat.time, fat.zoneOffset, zone)
+                fatDay == day &&
+                    abs(fat.time.toEpochMilli() - weight.time.toEpochMilli()) <=
+                    BODY_FAT_WINDOW_MILLIS
+            }
+            .maxByOrNull { it.time }
     }
 
     fun epochDay(time: Instant, offset: ZoneOffset?, zone: ZoneId): Long {

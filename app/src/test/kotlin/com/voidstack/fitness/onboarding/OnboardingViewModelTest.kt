@@ -12,6 +12,7 @@ import com.voidstack.fitness.domain.model.GoalType
 import com.voidstack.fitness.domain.model.Sex
 import com.voidstack.fitness.domain.model.UnitSystem
 import com.voidstack.fitness.domain.model.UserProfile
+import com.voidstack.fitness.healthconnect.FakeHealthConnectGateway
 import com.voidstack.fitness.testing.FakeSettingsPreferences
 import com.voidstack.fitness.testing.FixedClock
 import com.voidstack.fitness.testing.MainDispatcherRule
@@ -35,7 +36,8 @@ class OnboardingViewModelTest {
     private fun viewModel(
         repository: UserSettingsRepository,
         preferences: FakeSettingsPreferences = FakeSettingsPreferences(),
-    ) = OnboardingViewModel(repository, preferences, clock)
+        gateway: FakeHealthConnectGateway = FakeHealthConnectGateway(),
+    ) = OnboardingViewModel(repository, preferences, clock, gateway)
 
     private fun defaults(): UserSettings = UserSettings.defaults()
 
@@ -134,21 +136,21 @@ class OnboardingViewModelTest {
         val vm = viewModel(repoWithDefaults())
         vm.goTo(OnboardingStep.ABOUT_YOU)
 
-        vm.setHeightInput("")
-        assertThat(vm.state.value.heightInput).isEmpty()
+        vm.setHeightCmInput("")
+        assertThat(vm.state.value.heightCmInput).isEmpty()
         assertThat(vm.state.value.heightError).isNotNull()
         assertThat(vm.state.value.canAdvance()).isFalse()
 
-        vm.setHeightInput("2")
-        assertThat(vm.state.value.heightInput).isEqualTo("2")
+        vm.setHeightCmInput("2")
+        assertThat(vm.state.value.heightCmInput).isEqualTo("2")
         assertThat(vm.state.value.heightError).isNotNull()
 
-        vm.setHeightInput("270")
-        assertThat(vm.state.value.heightInput).isEqualTo("270")
+        vm.setHeightCmInput("270")
+        assertThat(vm.state.value.heightCmInput).isEqualTo("270")
         assertThat(vm.state.value.heightError).isNotNull()
         assertThat(vm.state.value.canAdvance()).isFalse()
 
-        vm.setHeightInput("175")
+        vm.setHeightCmInput("175")
         assertThat(vm.state.value.heightError).isNull()
 
         vm.setWeightInput("")
@@ -226,19 +228,166 @@ class OnboardingViewModelTest {
         val vm = viewModel(repoWithDefaults())
         vm.goTo(OnboardingStep.ABOUT_YOU)
 
-        vm.setHeightInput("170")
+        vm.setHeightCmInput("170")
         vm.setWeightInput("70")
         vm.setUnitSystem(UnitSystem.IMPERIAL)
 
-        assertThat(vm.state.value.heightInput).isEqualTo("66.9")
-        assertThat(vm.state.value.weightInput).isEqualTo("154.3")
-        assertThat(vm.state.value.heightCm!!).isWithin(0.1).of(170.0)
-        assertThat(vm.state.value.weightKg!!).isWithin(0.1).of(70.0)
+        val imperial = vm.state.value
+        assertThat(imperial.heightUnit).isEqualTo(HeightUnit.FT_IN)
+        assertThat(imperial.weightUnit).isEqualTo(WeightUnit.LB)
+        assertThat(imperial.heightFeetInput).isEqualTo("5")
+        assertThat(imperial.heightInchesInput).isEqualTo("6.9")
+        assertThat(imperial.weightInput).isEqualTo("154.3")
+        assertThat(imperial.heightCm!!).isWithin(0.1).of(170.0)
+        assertThat(imperial.weightKg!!).isWithin(0.1).of(70.0)
 
         vm.setWeightInput("160")
         vm.setUnitSystem(UnitSystem.METRIC)
-        assertThat(vm.state.value.weightInput).isEqualTo("72.6")
-        assertThat(vm.state.value.weightKg!!).isWithin(0.1).of(72.6)
+        val metric = vm.state.value
+        assertThat(metric.weightInput).isEqualTo("72.6")
+        assertThat(metric.heightUnit).isEqualTo(HeightUnit.CM)
+        assertThat(metric.heightCmInput).isEqualTo("169.93")
+        assertThat(metric.weightKg!!).isWithin(0.1).of(72.6)
+    }
+
+    @Test
+    fun `feet and inches edit freely and blank inches count as zero`() {
+        val vm = viewModel(repoWithDefaults())
+        vm.goTo(OnboardingStep.ABOUT_YOU)
+        vm.setHeightUnit(HeightUnit.FT_IN)
+
+        vm.setHeightFeetInput("6")
+        vm.setHeightInchesInput("")
+        val blankInches = vm.state.value
+        assertThat(blankInches.heightFeetInput).isEqualTo("6")
+        assertThat(blankInches.heightInchesInput).isEmpty()
+        assertThat(blankInches.heightInchesError).isNull()
+        assertThat(blankInches.heightTotalError).isNull()
+        assertThat(blankInches.heightError).isNull()
+        assertThat(blankInches.heightCm!!).isWithin(0.001).of(6 * 12 * 2.54)
+        assertThat(blankInches.canAdvance()).isTrue()
+
+        vm.setHeightInchesInput("0")
+        assertThat(vm.state.value.heightInchesInput).isEqualTo("0")
+        assertThat(vm.state.value.heightCm!!).isWithin(0.001).of(182.88)
+        assertThat(vm.state.value.canAdvance()).isTrue()
+    }
+
+    @Test
+    fun `11_9 inches is valid and 12 inches is rejected without clamping`() {
+        val vm = viewModel(repoWithDefaults())
+        vm.goTo(OnboardingStep.ABOUT_YOU)
+        vm.setHeightUnit(HeightUnit.FT_IN)
+
+        vm.setHeightFeetInput("5")
+        vm.setHeightInchesInput("11.9")
+        val valid = vm.state.value
+        assertThat(valid.heightInchesInput).isEqualTo("11.9")
+        assertThat(valid.heightInchesError).isNull()
+        assertThat(valid.heightError).isNull()
+        assertThat(valid.heightCm!!).isWithin(0.001).of((5 * 12 + 11.9) * 2.54)
+        assertThat(valid.canAdvance()).isTrue()
+
+        vm.setHeightInchesInput("12")
+        val invalid = vm.state.value
+        assertThat(invalid.heightInchesInput).isEqualTo("12")
+        assertThat(invalid.heightInchesError).isNotNull()
+        assertThat(invalid.heightError).isNotNull()
+        assertThat(invalid.canAdvance()).isFalse()
+    }
+
+    @Test
+    fun `feet and total height bounds produce inline errors without clamping`() {
+        val vm = viewModel(repoWithDefaults())
+        vm.goTo(OnboardingStep.ABOUT_YOU)
+        vm.setHeightUnit(HeightUnit.FT_IN)
+
+        vm.setHeightFeetInput("1")
+        assertThat(vm.state.value.heightFeetInput).isEqualTo("1")
+        assertThat(vm.state.value.heightFeetError).isNotNull()
+        assertThat(vm.state.value.canAdvance()).isFalse()
+
+        vm.setHeightFeetInput("9")
+        assertThat(vm.state.value.heightFeetInput).isEqualTo("9")
+        assertThat(vm.state.value.heightFeetError).isNotNull()
+        assertThat(vm.state.value.canAdvance()).isFalse()
+
+        // 2 ft 0 in = 60.96 cm, below the 80 cm floor.
+        vm.setHeightFeetInput("2")
+        vm.setHeightInchesInput("0")
+        assertThat(vm.state.value.heightFeetError).isNull()
+        assertThat(vm.state.value.heightTotalError).isNotNull()
+        assertThat(vm.state.value.canAdvance()).isFalse()
+
+        // 8 ft 7 in = 261.62 cm, above the 260 cm ceiling.
+        vm.setHeightFeetInput("8")
+        vm.setHeightInchesInput("7")
+        assertThat(vm.state.value.heightTotalError).isNotNull()
+        assertThat(vm.state.value.canAdvance()).isFalse()
+
+        // 8 ft 6 in = 259.08 cm is inside the bounds.
+        vm.setHeightInchesInput("6")
+        assertThat(vm.state.value.heightTotalError).isNull()
+        assertThat(vm.state.value.heightError).isNull()
+        assertThat(vm.state.value.canAdvance()).isTrue()
+    }
+
+    @Test
+    fun `cm and feet-inches round trip accurately`() {
+        assertThat(feetInchesToCm(6, 0.0)).isWithin(0.001).of(182.88)
+        assertThat(feetInchesToCm(5, 10.0)).isWithin(0.001).of(177.8)
+
+        val (feet, inches) = cmToFeetInches(182.88)
+        assertThat(feet).isEqualTo(6)
+        assertThat(inches).isWithin(0.01).of(0.0)
+
+        val (f2, i2) = cmToFeetInches(177.8)
+        assertThat(f2).isEqualTo(5)
+        assertThat(i2).isWithin(0.01).of(10.0)
+
+        val (f3, i3) = cmToFeetInches(170.0)
+        assertThat(f3).isEqualTo(5)
+        assertThat(i3).isWithin(0.01).of(6.9)
+
+        // 11.96 in rounds to the next foot rather than an impossible 12.0 in.
+        val (f4, i4) = cmToFeetInches((5 * 12 + 11.96) * 2.54)
+        assertThat(f4).isEqualTo(6)
+        assertThat(i4).isWithin(0.01).of(0.0)
+    }
+
+    @Test
+    fun `independent kg weight and ft-in height selection works together`() {
+        val vm = viewModel(repoWithDefaults())
+        vm.goTo(OnboardingStep.ABOUT_YOU)
+
+        vm.setHeightUnit(HeightUnit.FT_IN)
+        assertThat(vm.state.value.weightUnit).isEqualTo(WeightUnit.KG)
+        assertThat(vm.state.value.unitSystem).isEqualTo(UnitSystem.METRIC)
+
+        vm.setHeightFeetInput("5")
+        vm.setHeightInchesInput("10")
+        vm.setWeightInput("70")
+        val state = vm.state.value
+        assertThat(state.weightInput).isEqualTo("70")
+        assertThat(state.weightKg!!).isWithin(0.001).of(70.0)
+        assertThat(state.heightCm!!).isWithin(0.001).of(177.8)
+        assertThat(state.weightError).isNull()
+        assertThat(state.heightError).isNull()
+        assertThat(state.canAdvance()).isTrue()
+        assertThat(state.unitSystem).isEqualTo(UnitSystem.METRIC)
+
+        // Switching the weight chip alone leaves the height unit untouched.
+        vm.setWeightUnit(WeightUnit.LB)
+        assertThat(vm.state.value.heightUnit).isEqualTo(HeightUnit.FT_IN)
+        assertThat(vm.state.value.weightInput).isEqualTo("154.3")
+        assertThat(vm.state.value.unitSystem).isEqualTo(UnitSystem.IMPERIAL)
+
+        // Tapping Metric again switches both back together as a shortcut.
+        vm.setUnitSystem(UnitSystem.METRIC)
+        assertThat(vm.state.value.heightUnit).isEqualTo(HeightUnit.CM)
+        assertThat(vm.state.value.weightUnit).isEqualTo(WeightUnit.KG)
+        assertThat(vm.state.value.weightInput).isEqualTo("70")
+        assertThat(vm.state.value.heightCmInput).isEqualTo("177.8")
     }
 
     @Test
